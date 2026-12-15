@@ -15,7 +15,7 @@ import { renderScad } from '../scad/scad';
 import { ScadError } from '../generators/generate';
 import { svgToRegions } from '../formats/svg';
 import { imageToRegions } from './imageShape';
-import { buildWrapTable } from './wrapTable';
+import { buildWrapTable, refineSoup } from './wrapTable';
 
 /** Half extents (x, y) of a centred flat shape soup. */
 export function halfSize(p: Float32Array): [number, number] {
@@ -59,6 +59,10 @@ export interface TextSettings {
   wrap: 'wrap' | 'project';
   /** Show the live preview in the viewport (the Add text panel is open). */
   previewOn: boolean;
+  /** Outline only: stroke width in mm (0 = filled letters). */
+  outline: number;
+  /** Curved baseline: arc radius in mm (0 = straight; positive bends like a rainbow, negative like a smile). */
+  arc: number;
   set: (patch: Partial<Omit<TextSettings, 'set'>>) => void;
 }
 
@@ -83,14 +87,40 @@ export const useTextStore = create<TextSettings>()((set) => ({
   hover: null,
   previewOn: false,
   wrap: 'wrap',
+  outline: 0,
+  arc: 0,
   set: (patch) => set(patch),
 }));
 
 const shapeCache = new Map<string, KernelMesh>();
 
 /** Flat shape (centred, z 0…1) for the current text or SVG. */
+/**
+ * Bends a flat shape (centred, x along the baseline) along an arc of radius `R`: x becomes the distance along
+ * the arc, y the distance from it. Long edges are split first so they follow the curve. Result is re-centred.
+ */
+export function bendOnArc(mesh: KernelMesh, R: number): KernelMesh {
+  const [hx] = halfSize(mesh.positions);
+  const fine = refineSoup(mesh.positions, Math.max(0.2, Math.min(2, Math.abs(R) * 0.05, hx / 20)));
+  const tris = fine.length / 9;
+  const src = mesh.faceColors;
+  const faceColors = new Uint16Array(tris).fill(src[0] ?? 0);
+  for (let i = 0; i < fine.length; i += 3) {
+    const x = fine[i]!, y = fine[i + 1]!;
+    const t = x / R, r = R + y;
+    fine[i] = r * Math.sin(t);
+    fine[i + 1] = r * Math.cos(t) - R;
+  }
+  // re-centre in x and y
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < fine.length; i += 3) { x0 = Math.min(x0, fine[i]!); x1 = Math.max(x1, fine[i]!); y0 = Math.min(y0, fine[i + 1]!); y1 = Math.max(y1, fine[i + 1]!); }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  for (let i = 0; i < fine.length; i += 3) { fine[i] = fine[i]! - cx; fine[i + 1] = fine[i + 1]! - cy; }
+  return { positions: fine, faceColors };
+}
+
 export async function flatShape(s: TextSettings): Promise<KernelMesh> {
-  const key = s.source === 'svg' ? `svg:${s.svg?.name}:${s.svg?.text.length}:${s.svgWidth}` : s.source === 'image' ? `img:${s.image?.name}:${s.image?.blob.size}:${s.imgThreshold}:${s.imgInvert}:${s.svgWidth}` : `txt:${s.text}:${s.font}:${s.size}`;
+  const key = `${s.outline}:${s.arc}:` + (s.source === 'svg' ? `svg:${s.svg?.name}:${s.svg?.text.length}:${s.svgWidth}` : s.source === 'image' ? `img:${s.image?.name}:${s.image?.blob.size}:${s.imgThreshold}:${s.imgInvert}:${s.svgWidth}` : `txt:${s.text}:${s.font}:${s.size}`);
   const hit = shapeCache.get(key);
   if (hit) return { positions: hit.positions.slice(), faceColors: hit.faceColors.slice() };
   let mesh: KernelMesh;
@@ -98,18 +128,20 @@ export async function flatShape(s: TextSettings): Promise<KernelMesh> {
     if (s.source === 'svg' && !s.svg) throw new Error('Choose an SVG file first.');
     if (s.source === 'image' && !s.image) throw new Error('Choose a picture first.');
     const { regions, width } = s.source === 'svg' ? svgToRegions(s.svg!.text) : await imageToRegions(s.image!.blob, s.imgThreshold, s.imgInvert);
-    const r = await kernel<{ mesh: KernelMesh }>('extrude2d', { regions, depth: 1, scale: s.svgWidth / Math.max(width, 1e-6), flipY: true, color: 0, minArea: 0 } satisfies Extrude2DArgs);
+    const r = await kernel<{ mesh: KernelMesh }>('extrude2d', { regions, depth: 1, scale: s.svgWidth / Math.max(width, 1e-6), flipY: true, color: 0, minArea: 0, outline: s.outline } satisfies Extrude2DArgs);
     mesh = r.mesh;
   } else {
     const font = fontById(s.font).name;
-    const code = `txt = "A"; fontname = "Liberation Sans"; size = 6;
+    const code = `txt = "A"; fontname = "Liberation Sans"; size = 6; outline = 0;
 ar = len([for (c = txt) if (ord(c) >= 1536 && ord(c) <= 1791) 1]) > 0;
-linear_extrude(1) text(txt, size = size, font = fontname, halign = "center", valign = "center", direction = ar ? "rtl" : "ltr", script = ar ? "arabic" : "latin");`;
-    const r = await renderScad(code, { txt: JSON.stringify(s.text), fontname: JSON.stringify(font), size: String(s.size) }, await fontFiles(s.font));
+module t() text(txt, size = size, font = fontname, halign = "center", valign = "center", direction = ar ? "rtl" : "ltr", script = ar ? "arabic" : "latin");
+linear_extrude(1) if (outline > 0) difference() { offset(r = outline / 2, $fn = 16) t(); offset(r = -outline / 2, $fn = 16) t(); } else t();`;
+    const r = await renderScad(code, { txt: JSON.stringify(s.text), fontname: JSON.stringify(font), size: String(s.size), outline: String(s.outline) }, await fontFiles(s.font));
     if (!r.ok || !r.stl) throw new ScadError(r.log);
     const soup = stlToSoup(r.stl);
     mesh = { positions: soup.positions, faceColors: new Uint16Array(soup.faceColors.length) };
   }
+  if (s.arc) mesh = bendOnArc(mesh, s.arc);
   shapeCache.set(key, { positions: mesh.positions.slice(), faceColors: mesh.faceColors.slice() });
   return mesh;
 }

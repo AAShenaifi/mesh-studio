@@ -4,6 +4,8 @@ import { resetPlane } from '../features/cut/CutPanel';
 import { useAppStore } from '../store/useAppStore';
 import { useSceneStore } from '../store/useSceneStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { IOS_HIDDEN, isIosMode, WEB_HIDDEN } from './TopToolbar';
+import { IS_WEB } from '../platform';
 
 export interface Shortcut {
   keys: string;
@@ -15,8 +17,10 @@ export interface Shortcut {
 export const SHORTCUTS: Shortcut[] = [
   { group: 'File', keys: 'Ctrl+O', description: 'Open files' },
   { group: 'File', keys: 'Ctrl+E', description: 'Export' },
+  { group: 'File', keys: 'Ctrl+S', description: 'Save project file (.meshstudio)' },
   { group: 'Edit', keys: 'Ctrl+Z', description: 'Undo' },
   { group: 'Edit', keys: 'Ctrl+Y / Ctrl+Shift+Z', description: 'Redo' },
+  { group: 'Edit', keys: 'Ctrl+C / Ctrl+X / Ctrl+V', description: 'Copy / cut / paste objects (paste an image to make a lithophane)' },
   { group: 'Edit', keys: 'Ctrl+D', description: 'Duplicate selection' },
   { group: 'Edit', keys: 'Delete / Backspace', description: 'Delete selection' },
   { group: 'Edit', keys: 'Ctrl+A', description: 'Select all' },
@@ -34,11 +38,16 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'View', keys: 'G', description: 'Toggle grid' },
   { group: 'View', keys: 'K', description: 'Toggle feature edges' },
   { group: 'Tools', keys: 'M', description: 'Measure: click two points' },
-  { group: 'View', keys: '?', description: 'This shortcuts panel' },
+  { group: 'View', keys: '?', description: 'This shortcuts panel (Model tab)' },
+  { group: 'View', keys: '/', description: 'Find a tool (type, then Enter opens it)' },
+  { group: 'Workspaces', keys: 'Alt+1 … Alt+9', description: IS_WEB ? 'Switch between Model, Studio, CAD, Slice, Resin, Draft, CAM and Render tabs (Alt+8 is the desktop app\'s Printers tab)' : 'Switch between Model, Studio, CAD, Slice, Resin, Draft, CAM, Printers and Render tabs' },
 ];
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+
+/** Alt+number for each workspace. Render came later, so it takes Alt+9 and the others keep their keys. */
+export const WORKSPACE_KEYS = ['model', 'studio', 'cad', 'slice', 'resin', 'draft', 'cam', 'printers', 'render'] as const;
 
 export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
   useEffect(() => {
@@ -47,6 +56,21 @@ export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
       const app = useAppStore.getState();
       const scene = useSceneStore.getState();
       if (app.dialog && e.key !== 'Escape') return;
+      // Global workspace tab shortcuts (Alt+1..Alt+9) work from every tab.
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const wsOrder = WORKSPACE_KEYS;
+        const idx = Number(e.key) - 1;
+        if (idx >= 0 && idx < wsOrder.length) {
+          const target = wsOrder[idx]!;
+          // In the stripped-down iOS layout these tabs are hidden, so their shortcuts must not open them either.
+          if ((isIosMode() && IOS_HIDDEN.has(target)) || WEB_HIDDEN.has(target)) return;
+          e.preventDefault();
+          app.setWorkspace(target);
+          return;
+        }
+      }
+      // CAD and Slice handle their own keys.
+      if (app.workspace !== 'model') return;
       if (extra?.(e)) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
@@ -58,7 +82,8 @@ export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
       if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) return run(scene.redo);
       if (mod && k === 'd') return run(scene.duplicateSelected);
       if (mod && k === 'a') return run(scene.selectAll);
-      if (mod && k === 'e') return run(() => scene.objects.length && app.setDialog('export'));
+      if (mod && k === 'e') return run(() => (scene.objects.length ? app.setDialog('export') : app.setNotice('Nothing to export yet. Open or create a model first.')));
+      if (mod && k === 's') return run(() => void import('../features/project/autosave').then((m) => m.saveProjectFile()));
       if (mod && k === 'o') return run(() => void import('../loaders/pickFiles').then((m) => m.pickFiles()));
       if (mod || e.altKey) return;
       if (k === 'delete' || k === 'backspace') return run(scene.removeSelected);
@@ -98,6 +123,7 @@ export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
       const views: Record<string, Parameters<typeof app.requestCamera>[0]> = { '0': 'iso', '1': 'front', '3': 'right', '7': 'top' };
       if (views[e.key]) return run(() => app.requestCamera(views[e.key]!));
       if (e.key === '?') return run(() => app.setDialog('shortcuts'));
+      if (e.key === '/' && !mod) return run(() => document.querySelector<HTMLInputElement>('[data-testid="sidebar-search"]')?.focus());
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

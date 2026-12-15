@@ -12,6 +12,12 @@ export interface ExportPart {
   name: string;
   positions: Float32Array;
   faceColors: Uint16Array;
+  /** 3MF only: negative volumes kept inside this object (slicer subtracts them; still editable there). */
+  negatives?: Array<{ name: string; positions: Float32Array }>;
+  /** Mesh Studio's own stable object id (scene.types.ts `SceneObject.id`), when the part is exactly one scene
+   * object. Written into 3MF as metadata so another tool (a slicer or printer agent) can reference the same
+   * part again across re-exports; absent once parts are merged, since the id would no longer mean one object. */
+  id?: string;
 }
 
 export interface ExportOptions {
@@ -27,7 +33,7 @@ export function prepareParts(objects: SceneObject[], opts: ExportOptions, replac
     const positions = r ? r.positions.slice() : worldPositions(o);
     if (k !== 1) for (let i = 0; i < positions.length; i++) positions[i]! *= k;
     if (opts.upAxis === 'y') zUpToYUp(positions);
-    return { name: o.name, positions, faceColors: r ? r.faceColors : o.faceColors };
+    return { name: o.name, positions, faceColors: r ? r.faceColors : o.faceColors, id: o.id };
   });
 }
 
@@ -174,6 +180,40 @@ export function saveBlob(name: string, data: Blob | ArrayBuffer | string, type =
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Opens the native OS "Save As" dialog (choose folder & filename) when supported, falling back to browser download. */
+export async function saveBlobAs(
+  name: string,
+  data: Blob | ArrayBuffer | string,
+  type = 'application/octet-stream',
+  accept?: { description: string; extensions: string[] },
+): Promise<'saved' | 'cancelled'> {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const win = window as unknown as {
+    showSaveFilePicker?: (opts?: {
+      suggestedName?: string;
+      types?: Array<{ description: string; accept: Record<string, string[]> }>;
+    }) => Promise<{
+      createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }>;
+    }>;
+  };
+  if (typeof win.showSaveFilePicker === 'function') {
+    try {
+      const handle = await win.showSaveFilePicker({
+        suggestedName: name,
+        ...(accept ? { types: [{ description: accept.description, accept: { [type]: accept.extensions } }] } : {}),
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return 'saved';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+    }
+  }
+  saveBlob(name, blob, type);
+  return 'saved';
 }
 
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'model';

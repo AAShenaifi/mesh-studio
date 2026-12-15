@@ -6,6 +6,7 @@ import { stlToSoup } from '../../loaders/stlSoup';
 import { definesFor, parseCustomizer } from '../scad/customizer';
 import { errorLines, infoLines, renderScad } from '../scad/scad';
 import { GENERATORS } from './catalog';
+import { prepDefines } from './prep';
 
 export class ScadError extends Error {
   constructor(public log: string[]) {
@@ -18,7 +19,7 @@ export type Values = Record<string, number | string | boolean>;
 /** Renders OpenSCAD code with values into a new (unplaced) scene object. */
 export async function renderToObject(name: string, code: string, values: Values, generatorId?: string): Promise<SceneObject> {
   const groups = parseCustomizer(code);
-  const defines = definesFor(groups, values);
+  const defines = { ...definesFor(groups, values), ...prepDefines(code, groups, values) };
   const res = await renderScad(code, defines);
   if (!res.ok || !res.stl) throw new ScadError(res.log);
   const { positions, faceColors } = stlToSoup(res.stl);
@@ -32,6 +33,7 @@ export async function addGenerator(id: string) {
   const obj = await useAppStore.getState().run(`Rendering ${g.name}`, () => renderToObject(g.name, g.scad, {}, g.id));
   if (!obj) return;
   useSceneStore.getState().addObjects(`Add ${g.name}`, [obj]);
+  void import('../../ui/EditOverlay').then((m) => m.useEditOverlay.getState().set(false));
   useAppStore.getState().setReady(`${g.name} rendered`);
   useAppStore.getState().requestCamera('fit', 'selection');
 }

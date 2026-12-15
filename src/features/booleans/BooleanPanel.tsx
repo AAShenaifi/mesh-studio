@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { selectedObjects, useSceneStore } from '../../store/useSceneStore';
 import { Button, FieldRow, NumberInput, SwitchInput } from '../../ui/primitives';
 import { runBoolean, runHollow } from './ops';
+import { Segmented } from '../../ui/primitives';
+import { usePreviewStore } from './preview';
 
 export function BooleanPanel() {
   const sel = useSceneStore(useShallow((s) => selectedObjects(s)));
@@ -26,9 +28,25 @@ export function BooleanPanel() {
         <Button disabled={!!busy} onClick={() => void runBoolean('subtract', keepTools)}>Subtract</Button>
         <Button disabled={!!busy} onClick={() => void runBoolean('intersect', false)}>Intersect</Button>
       </div>
+      <PreviewControls />
       <FieldRow label="Keep tool objects" htmlFor="bool-keep" hint="Subtract only: leave the cutters in the scene">
         <SwitchInput id="bool-keep" checked={keepTools} onChange={setKeepTools} />
       </FieldRow>
+    </div>
+  );
+}
+
+function PreviewControls() {
+  const { op, set, result, error, computing } = usePreviewStore();
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-line px-2 py-1.5" data-testid="bool-preview">
+      <span className="text-[12.5px] text-muted">Live preview of the result</span>
+      <Segmented label="Boolean preview" value={op} onChange={(v) => set({ op: v })} options={[{ value: 'off', label: 'Off' }, { value: 'union', label: 'Union', icon: 'boolean' }, { value: 'subtract', label: 'Subtract', icon: 'subtract' }, { value: 'intersect', label: 'Intersect', icon: 'intersect' }]} />
+      {op !== 'off' && (
+        <p className="m-0 text-xs text-muted" data-testid="bool-preview-status">
+          {computing ? 'Working out the result…' : error ? error : result ? `Result (green): ${(result.volume / 1000).toFixed(3)} cm³. Move the objects to update it.` : ''}
+        </p>
+      )}
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { worldBox } from '../../scene/geometry';
 import { meshRegistry, viewportHandlers } from '../../viewport/SceneObjects';
 import { SECTORS } from '../../ported/cut/connectors';
 import { cutNormal, quatFor, useCutStore } from './cutStore';
+import { profilePoints } from '../../geometry/cutProfile';
+import { Segments } from '../model/shared';
 
 /** Where a view ray meets the cut plane, or null when it runs parallel to it. */
 function onPlane(ray: Ray, n: Vector3, offset: number): Vector3 | null {
@@ -43,7 +45,7 @@ function ConnectorMarker({ at, n }: { at: Vector3; n: Vector3 }) {
 export function CutPlane() {
   const active = useAppStore((s) => s.activeTool === 'cut');
   const target = useSceneStore((s) => selectedObjects(s)[0]);
-  const { position, quaternion, gizmo, mode, connectors } = useCutStore();
+  const { position, quaternion, gizmo, mode, connectors, face, region } = useCutStore();
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
   const [mesh, setMesh] = useState<Mesh | null>(null);
@@ -178,7 +180,8 @@ export function CutPlane() {
     <>
       <mesh ref={ref} position={position} quaternion={quaternion} renderOrder={5} raycast={placing ? undefined : () => {}} onClick={onPlaneClick}>
         <planeGeometry args={[size, size]} />
-        <meshBasicMaterial color="#ffd166" transparent opacity={placing ? 0.12 : 0.28} side={DoubleSide} depthWrite={false} />
+        <meshBasicMaterial color="#ffd166" transparent opacity={placing ? 0.12 : mode === 'plane' && region.enabled ? 0.07 : 0.28} side={DoubleSide} depthWrite={false} />
+        {mode === 'plane' && <ShapePreview size={size} face={face} region={region} />}
       </mesh>
       {placing &&
         connectors.points.map((p, i) => {
@@ -203,6 +206,45 @@ export function CutPlane() {
           }}
         />
       )}
+    </>
+  );
+}
+
+/** Profile line of a shaped cut and the local-cut box, drawn in the plane's own frame. */
+function ShapePreview({ size, face, region }: { size: number; face: ReturnType<typeof useCutStore.getState>['face']; region: ReturnType<typeof useCutStore.getState>['region'] }) {
+  const a = (face.angle * Math.PI) / 180;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const pts = useMemo(() => {
+    const half = region.enabled ? region.width / 2 : size / 2;
+    const segs: Vector3[] = [];
+    if (face.profile !== 'flat') {
+      const line = profilePoints(face.profile, face.amplitude, Math.max(0.5, face.period), half).filter(([x]) => x >= -half - 1e-6 && x <= half + 1e-6);
+      for (let i = 1; i < line.length; i++) {
+        const p = line[i - 1]!, q = line[i]!;
+        segs.push(new Vector3(p[0] * ca, p[0] * sa, p[1]), new Vector3(q[0] * ca, q[0] * sa, q[1]));
+      }
+    }
+    if (region.enabled) {
+      const w = region.width / 2, l = region.length / 2;
+      const corner = (x: number, y: number, z: number) => new Vector3(x * ca - y * sa, x * sa + y * ca, z);
+      const hs = region.height > 0 ? [0, region.height] : [0];
+      for (const z of hs) {
+        const c = [corner(-w, -l, z), corner(w, -l, z), corner(w, l, z), corner(-w, l, z)];
+        for (let i = 0; i < 4; i++) segs.push(c[i]!, c[(i + 1) % 4]!);
+      }
+      if (region.height > 0) for (const [x, y] of [[-w, -l], [w, -l], [w, l], [-w, l]] as const) segs.push(corner(x, y, 0), corner(x, y, region.height));
+    }
+    return segs;
+  }, [face.profile, face.amplitude, face.period, region.enabled, region.width, region.length, region.height, size, ca, sa]);
+  return (
+    <>
+      {region.enabled && (
+        <mesh rotation={[0, 0, a]} renderOrder={5} raycast={() => {}}>
+          <planeGeometry args={[region.width, region.length]} />
+          <meshBasicMaterial color="#ffd166" transparent opacity={0.35} side={DoubleSide} depthWrite={false} />
+        </mesh>
+      )}
+      {pts.length > 0 && <Segments points={pts} color="#ffd166" />}
     </>
   );
 }

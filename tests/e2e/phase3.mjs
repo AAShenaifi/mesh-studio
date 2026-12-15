@@ -63,6 +63,7 @@ await reset(page);
 await pick(page, ['box.stl']);
 await tab('Edit');
 const before = await analyze(0);
+await page.evaluate(() => window.__meshStudio.app.getState().setPanelOpen('Add text', true));
 await panel('Add text').getByRole('button', { name: /Engrave text/ }).click();
 await settle(page, 180000);
 a = await analyze(0);
@@ -83,11 +84,11 @@ await page.getByLabel('Infill').selectOption({ label: '100% infill' });
 const w100 = parseFloat((await page.textContent('[data-testid=an-weight]')).replace(/[^\d.]/g, ''));
 ok(w100 > w15 && Math.abs(w100 - (a3.volume / 1000) * 1.24) < 0.5, `100% infill weight = volume × density (${w100} g)`);
 
-// ---------- generators: all render (91: STL Studio's 14 + Mesh Studio's own), params live-edit, .scad ----------
+// ---------- generators: all render (104: STL Studio's 14 + Mesh Studio's own), params live-edit, .scad ----------
 await reset(page);
 await tab('Create');
 const ids = await page.$$eval('[data-generator]', (els) => els.map((e) => e.getAttribute('data-generator')));
-ok(ids.length === 91, `${ids.length} generators listed (91 expected)`);
+ok(ids.length === 104, `${ids.length} generators listed (104 expected)`);
 const failedGens = [];
 for (const id of ids) {
   const n0 = (await sceneState(page)).objects.length;
@@ -127,7 +128,7 @@ await page.evaluate(() => {
   s.select([s.objects.find((x) => x.source.generatorId === 'name-sign').id]);
 });
 await page.waitForSelector('[data-testid=generator-params]');
-const [scadDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .scad' }).click()]);
+const [scadDl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('generator-params').getByRole('button', { name: 'Download .scad' }).click()]);
 ok(scadDl.suggestedFilename().endsWith('.scad'), '.scad download');
 const [pngDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save image (PNG)' }).click()]);
 ok(pngDl.suggestedFilename().endsWith('.png'), 'PNG snapshot download');
@@ -136,7 +137,7 @@ await page.locator('[data-testid=generator-params] summary', { hasText: 'OpenSCA
 await page.getByLabel('OpenSCAD code').fill('cube(10'); // syntax error
 await page.getByRole('button', { name: 'Render code' }).click();
 await settle(page, 60000);
-await page.waitForTimeout(500);
+await page.waitForFunction(() => /error|Parser|syntax/i.test(document.querySelector('[role=alert]')?.textContent || ''), null, { timeout: 30000 }).catch(() => {});
 ok(/error|Parser|syntax/i.test((await errorText(page)) || ''), 'OpenSCAD syntax error is shown: ' + ((await errorText(page)) || '').slice(0, 80));
 await dismissError(page);
 

@@ -4,10 +4,16 @@ import { hexToRgb255 } from '../../scene/palette';
 import type { Unit } from '../../settings/units';
 import { dominantColor } from '../../geometry/meshOps';
 import type { ExportPart } from './writers';
+import { buildBrep, type Brep, type V3 } from '../../geometry/brepFit';
 
 const f = (v: number) => {
   // STEP REAL must contain a decimal point
   const s = String(+v.toFixed(6));
+  return /[.eE]/.test(s) ? s.replace(/e/, 'E') : `${s}.`;
+};
+/** Knot values need full precision (close knots must stay distinct). */
+const fk = (v: number) => {
+  const s = String(+v.toPrecision(15));
   return /[.eE]/.test(s) ? s.replace(/e/, 'E') : `${s}.`;
 };
 const stepStr = (s: string) => `'${s.replace(/'/g, "''").replace(/[^\x20-\x7e]/g, '_')}'`;
@@ -23,7 +29,7 @@ const STEP_UNIT: Record<Unit, string> = {
  * merged into planar faces (with holes) sharing edges, plus the part's colour. CAD programs open it as
  * a solid body; curved surfaces stay faceted (it is still a mesh).
  */
-export function stepFile(parts: ExportPart[], palette: string[], unit: Unit, fileName: string): string {
+export function stepFile(parts: ExportPart[], palette: string[], unit: Unit, fileName: string, curved = true): string {
   const lines: string[] = [];
   let id = 0;
   const add = (e: string) => {
@@ -43,18 +49,40 @@ export function stepFile(parts: ExportPart[], palette: string[], unit: Unit, fil
   } else lenUnit = add(STEP_UNIT[unit]);
   const ang = add('(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))');
   const sol = add('(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())');
-  const unc = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-06),#${lenUnit},'distance_accuracy_value','')`);
+  const unc = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-05),#${lenUnit},'distance_accuracy_value','')`);
   const geo = add(`(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenUnit},#${ang},#${sol})) REPRESENTATION_CONTEXT('',''))`);
   const origin = add("CARTESIAN_POINT('',(0.,0.,0.))");
   const dz = add("DIRECTION('',(0.,0.,1.))");
   const dx = add("DIRECTION('',(1.,0.,0.))");
   const axis = add(`AXIS2_PLACEMENT_3D('',#${origin},#${dz},#${dx})`);
   const styled: number[] = [];
+  lastStepStats.parts = [];
   parts.forEach((p) => {
     const prod = add(`PRODUCT(${stepStr(p.name)},${stepStr(p.name)},'',(#${pctx}))`);
     const form = add(`PRODUCT_DEFINITION_FORMATION('','',#${prod})`);
     const pd = add(`PRODUCT_DEFINITION('design','',#${form},#${pdctx})`);
     const pds = add(`PRODUCT_DEFINITION_SHAPE('','',#${pd})`);
+    const brep = curved ? safeBrep(p) : null;
+    if (brep) {
+      const { solids, faceIds } = writeBrep(add, brep, p.name);
+      const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION(${stepStr(p.name)},(#${axis},${solids.map((x) => `#${x}`).join(',')}),#${geo})`);
+      add(`SHAPE_DEFINITION_REPRESENTATION(#${pds},#${rep})`);
+      const colours = new Set(brep.faces.map((x) => x.color));
+      const style = (c: number, target: number) => {
+        const [r, g, b] = hexToRgb255(palette[c] ?? palette[0]!);
+        const rgb = add(`COLOUR_RGB('',${f(r / 255)},${f(g / 255)},${f(b / 255)})`);
+        const fill = add(`FILL_AREA_STYLE_COLOUR('',#${rgb})`);
+        const fas = add(`FILL_AREA_STYLE('',(#${fill}))`);
+        const ssfa = add(`SURFACE_STYLE_FILL_AREA(#${fas})`);
+        const sss = add(`SURFACE_SIDE_STYLE('',(#${ssfa}))`);
+        const ssu = add(`SURFACE_STYLE_USAGE(.BOTH.,#${sss})`);
+        const psa = add(`PRESENTATION_STYLE_ASSIGNMENT((#${ssu}))`);
+        styled.push(add(`STYLED_ITEM('color',(#${psa}),#${target})`));
+      };
+      for (const solid of solids) style(dominantColor(p.faceColors), solid);
+      if (colours.size > 1) brep.faces.forEach((x, i) => style(x.color, faceIds[i]!));
+      return;
+    }
     const { index, verts, count } = weld(p.positions, 1e-6);
     const P = (i: number): [number, number, number] => [verts[i * 3]!, verts[i * 3 + 1]!, verts[i * 3 + 2]!];
     const cp = (q: [number, number, number]) => add(`CARTESIAN_POINT('',(${f(q[0])},${f(q[1])},${f(q[2])}))`);
@@ -181,8 +209,8 @@ export function stepFile(parts: ExportPart[], palette: string[], unit: Unit, fil
       faces.push(add(`ADVANCED_FACE('',(${bounds.map((x) => `#${x}`).join(',')}),#${plane},.T.)`));
     }
     const shell = add(`CLOSED_SHELL('',(${faces.map((x) => `#${x}`).join(',')}))`);
-    const brep = add(`MANIFOLD_SOLID_BREP(${stepStr(p.name)},#${shell})`);
-    const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION(${stepStr(p.name)},(#${axis},#${brep}),#${geo})`);
+    const solidId = add(`MANIFOLD_SOLID_BREP(${stepStr(p.name)},#${shell})`);
+    const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION(${stepStr(p.name)},(#${axis},#${solidId}),#${geo})`);
     add(`SHAPE_DEFINITION_REPRESENTATION(#${pds},#${rep})`);
     // colour of the solid (its dominant palette colour)
     const [r, g, b] = hexToRgb255(palette[dominantColor(p.faceColors)] ?? palette[0]!);
@@ -193,14 +221,14 @@ export function stepFile(parts: ExportPart[], palette: string[], unit: Unit, fil
     const sss = add(`SURFACE_SIDE_STYLE('',(#${ssfa}))`);
     const ssu = add(`SURFACE_STYLE_USAGE(.BOTH.,#${sss})`);
     const psa = add(`PRESENTATION_STYLE_ASSIGNMENT((#${ssu}))`);
-    styled.push(add(`STYLED_ITEM('color',(#${psa}),#${brep})`));
+    styled.push(add(`STYLED_ITEM('color',(#${psa}),#${solidId})`));
   });
   add(`MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${styled.map((x) => `#${x}`).join(',')}),#${geo})`);
   const now = new Date().toISOString().slice(0, 19);
   return [
     'ISO-10303-21;',
     'HEADER;',
-    "FILE_DESCRIPTION(('Mesh Studio export: faceted solids'),'2;1');",
+    `FILE_DESCRIPTION(('Mesh Studio export: ${curved ? 'solids with planes, cylinders, cones, spheres and tori' : 'faceted solids'}'),'2;1');`,
     `FILE_NAME(${stepStr(fileName)},'${now}',(''),(''),'Mesh Studio','Mesh Studio','');`,
     "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
     'ENDSEC;',
@@ -210,6 +238,93 @@ export function stepFile(parts: ExportPart[], palette: string[], unit: Unit, fil
     'END-ISO-10303-21;',
     '',
   ].join('\n');
+}
+
+/** Surfaces found in the last STEP export (for the status line and tests). */
+export const lastStepStats: { parts: Array<{ name: string; curved: boolean; stats: Brep['stats'] | null }> } = { parts: [] };
+
+/** Above this many triangles round-surface finding is skipped (it would take minutes). */
+export const CURVED_STEP_MAX_TRIS = 400_000;
+
+function safeBrep(p: ExportPart): Brep | null {
+  if (p.faceColors.length > CURVED_STEP_MAX_TRIS) {
+    lastStepStats.parts.push({ name: p.name, curved: false, stats: null });
+    return null;
+  }
+  try {
+    const b = buildBrep(p.positions, p.faceColors);
+    lastStepStats.parts.push({ name: p.name, curved: !!b, stats: b?.stats ?? null });
+    return b;
+  } catch (err) {
+    console.info('[mesh-studio] STEP: kept flat facets for', p.name, err);
+    lastStepStats.parts.push({ name: p.name, curved: false, stats: null });
+    return null;
+  }
+}
+
+/** Writes the vertices, edges, surfaces and faces of one solid; returns the MANIFOLD_SOLID_BREP id. */
+function writeBrep(add: (e: string) => number, b: Brep, name: string): { solids: number[]; faceIds: number[] } {
+  const cp = (q: V3) => add(`CARTESIAN_POINT('',(${f(q[0])},${f(q[1])},${f(q[2])}))`);
+  const dir = (q: V3) => {
+    const l = Math.hypot(q[0], q[1], q[2]) || 1;
+    return add(`DIRECTION('',(${f(q[0] / l)},${f(q[1] / l)},${f(q[2] / l)}))`);
+  };
+  const place = (o: V3, z: V3, x: V3) => add(`AXIS2_PLACEMENT_3D('',#${cp(o)},#${dir(z)},#${dir(x)})`);
+  const vids = b.verts.map((v) => add(`VERTEX_POINT('',#${cp(v)})`));
+  const eids = b.edges.map((e) => {
+    const c = e.curve;
+    let curve: number;
+    if (c.kind === 'line') {
+      const a = e.points[0]!, z = e.points[e.points.length - 1]!;
+      const d: V3 = [z[0] - a[0], z[1] - a[1], z[2] - a[2]];
+      const l = Math.hypot(d[0], d[1], d[2]) || 1;
+      curve = add(`LINE('',#${cp(a)},#${add(`VECTOR('',#${dir(d)},${f(l)})`)})`);
+    } else if (c.kind === 'circle') {
+      curve = add(`CIRCLE('',#${place(c.o, c.a, c.x)},${f(c.r)})`);
+    } else {
+      const pts = c.ctrl.map((q) => `#${cp(q)}`).join(',');
+      curve = add(`B_SPLINE_CURVE_WITH_KNOTS('',${c.degree},(${pts}),.UNSPECIFIED.,.F.,.F.,(${c.mults.join(',')}),(${c.knots.map(fk).join(',')}),.UNSPECIFIED.)`);
+    }
+    return add(`EDGE_CURVE('',#${vids[e.v0]},#${vids[e.v1]},#${curve},.T.)`);
+  });
+  // voids (shells with negative volume) belong to the smallest body around them; their faces are written
+  // the other way round and the shell is used reversed, as STEP's BREP_WITH_VOIDS expects
+  const bodies = b.shells.filter((sh) => sh.volume > 0);
+  const voids = b.shells.filter((sh) => sh.volume <= 0);
+  const inside = (a: { lo: V3; hi: V3 }, c: { lo: V3; hi: V3 }) => [0, 1, 2].every((k) => a.lo[k]! >= c.lo[k]! - 1e-9 && a.hi[k]! <= c.hi[k]! + 1e-9);
+  const holder = new Map<(typeof voids)[number], (typeof bodies)[number]>();
+  for (const v of voids) {
+    const around = bodies.filter((bd) => inside(v, bd)).sort((x, y) => x.volume - y.volume)[0];
+    if (around) holder.set(v, around);
+    else bodies.push({ ...v, volume: -v.volume }); // not inside anything: an inside-out body, written as it is
+  }
+  const flipped = new Set<number>();
+  for (const v of holder.keys()) for (const i of v.faces) flipped.add(i);
+  const faceIds = b.faces.map((face, fi) => {
+    const s = face.surf;
+    let surf: number;
+    if (s.kind === 'plane') surf = add(`PLANE('',#${place(s.o, s.a, s.x)})`);
+    else if (s.kind === 'cylinder') surf = add(`CYLINDRICAL_SURFACE('',#${place(s.o, s.a, s.x)},${f(s.r)})`);
+    else if (s.kind === 'cone') surf = add(`CONICAL_SURFACE('',#${place(s.o, s.a, s.x)},${f(s.r)},${f(Math.atan(s.k))})`);
+    else if (s.kind === 'sphere') surf = add(`SPHERICAL_SURFACE('',#${place(s.o, s.a, s.x)},${f(s.r)})`);
+    else surf = add(`TOROIDAL_SURFACE('',#${place(s.o, s.a, s.x)},${f(s.R)},${f(s.r)})`);
+    const flip = flipped.has(fi);
+    const bounds = face.loops.map((loop) => {
+      const oes = loop.edges.map((x) => add(`ORIENTED_EDGE('',*,*,#${eids[x.edge]},${x.fwd ? '.T.' : '.F.'})`));
+      const el = add(`EDGE_LOOP('',(${oes.map((x) => `#${x}`).join(',')}))`);
+      const o = flip ? '.F.' : '.T.';
+      return add(loop.outer ? `FACE_OUTER_BOUND('',#${el},${o})` : `FACE_BOUND('',#${el},${o})`);
+    });
+    return add(`ADVANCED_FACE('',(${bounds.map((x) => `#${x}`).join(',')}),#${surf},${face.sense !== flip ? '.T.' : '.F.'})`);
+  });
+  const shellId = (sh: { faces: number[] }) => add(`CLOSED_SHELL('',(${sh.faces.map((i) => `#${faceIds[i]}`).join(',')}))`);
+  const solids = bodies.map((bd, i) => {
+    const outer = shellId(bd);
+    const nm = stepStr(bodies.length > 1 ? `${name} ${i + 1}` : name);
+    const vs = [...holder].filter(([, h]) => h === bd).map(([v]) => add(`ORIENTED_CLOSED_SHELL('',*,#${shellId(v)},.F.)`));
+    return vs.length ? add(`BREP_WITH_VOIDS(${nm},#${outer},(${vs.map((x) => `#${x}`).join(',')}))`) : add(`MANIFOLD_SOLID_BREP(${nm},#${outer})`);
+  });
+  return { solids, faceIds };
 }
 
 /** OpenSCAD: one coloured polyhedron per part (OpenSCAD faces run clockwise seen from outside). */

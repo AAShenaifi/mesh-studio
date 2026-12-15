@@ -11,7 +11,8 @@ import { useSceneStore } from '../../store/useSceneStore';
 import { originalTriangle } from '../paint/meshQuery';
 import { Button, FieldRow, NumberInput, Segmented, SwitchInput } from '../../ui/primitives';
 import { ScaleToMeasure } from './ScaleToMeasure';
-import { centreOf, describe, hoverLabel, measure, measureViewport, pickFeature, snapPoint, useMeasureStore, type AngleArc, type WorldFeature } from './featureMeasure';
+import { centreOf, describe, featurePoint, hoverLabel, measure, measureViewport, pickFeature, snapPoint, useMeasureStore, type AngleArc, type WorldFeature } from './featureMeasure';
+import { placeSelectionAt } from '../tools/transformOps';
 
 const COLORS = ['#ffd166', '#5ad1a0'];
 const HOVER = '#7fd3ff';
@@ -376,6 +377,7 @@ export function MeasurePanel() {
   const hasObjects = useSceneStore((s) => s.objects.length > 0);
   const unit = useSettingsStore((s) => s.units);
   const { mode, picks, hover, snap, snapCentres, set } = useMeasureStore();
+  const selCount = useSceneStore((s) => s.selectedIds.length);
   const snapPx = useSettingsStore((s) => s.measureSnapPx);
   const updateSettings = useSettingsStore((s) => s.update);
   const fmt = (mm: number) => formatLength(mm, unit);
@@ -436,6 +438,17 @@ export function MeasurePanel() {
         </div>
       )}
       {picks.length > 0 && <ScaleToMeasure />}
+      {picks.length > 0 && selCount > 0 && (
+        <Button
+          data-testid="measure-place-here"
+          onClick={() => {
+            const p = featurePoint(picks[picks.length - 1]!);
+            if (placeSelectionAt(p)) useAppStore.getState().setReady('Moved the selected object(s) to the measured point');
+          }}
+        >
+          Move selected object(s) to this point
+        </Button>
+      )}
       {picks.length > 0 && <Button variant="ghost" onClick={() => set({ picks: [] })}>Clear selection</Button>}
     </div>
   );

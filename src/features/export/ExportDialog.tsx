@@ -1,3 +1,4 @@
+import { Ico } from '../../ui/Ico';
 import { useEffect, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useAppStore } from '../../store/useAppStore';
@@ -10,6 +11,20 @@ import { analyzeObject } from '../analysis/analysisStore';
 import { repairObject } from '../analysis/AnalysisPanel';
 import { exportFormats } from './formats';
 import { objectsInScope, runExport, type ExportScope } from './runExport';
+import { lastStepStats } from './moreWriters';
+
+/** " — 6 planes, 2 cylinders" for the status line after a STEP export. */
+function stepSummary(): string {
+  const t: Record<string, number> = {};
+  let flat = 0;
+  for (const p of lastStepStats.parts) {
+    if (!p.stats) { flat++; continue; }
+    for (const k of ['plane', 'cylinder', 'cone', 'sphere', 'torus'] as const) t[k] = (t[k] ?? 0) + p.stats[k];
+  }
+  const names: Record<string, [string, string]> = { plane: ['plane', 'planes'], cylinder: ['cylinder', 'cylinders'], cone: ['cone', 'cones'], sphere: ['sphere', 'spheres'], torus: ['torus', 'tori'] };
+  const parts = Object.entries(t).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${names[k]![n === 1 ? 0 : 1]}`);
+  return (parts.length ? ` — ${parts.join(', ')}` : '') + (flat ? ` (${flat} part${flat > 1 ? 's' : ''} kept as flat facets: too big or not a closed solid)` : '');
+}
 
 export function ExportDialog() {
   const open = useAppStore((s) => s.dialog === 'export');
@@ -20,6 +35,9 @@ export function ExportDialog() {
   const [format, setFormat] = useState('stl');
   const [scope, setScope] = useState<ExportScope>('visible');
   const [merge, setMerge] = useState(true);
+  const [keepNeg, setKeepNeg] = useState(true);
+  const [curved, setCurved] = useState(true);
+  const hasNegatives = objects.some((o) => o.role === 'negative' && o.visible);
   const [units, setUnits] = useState<Unit>(settings.units);
   const [upAxis, setUpAxis] = useState<'z' | 'y'>(settings.upAxis);
   const [fileName, setFileName] = useState('model');
@@ -50,8 +68,8 @@ export function ExportDialog() {
           return;
         }
       }
-      const out = await runExport({ format, scope, merge, units, upAxis, fileName });
-      useAppStore.getState().setReady(`Exported ${out.name}${out.files > 1 ? ` (${out.files} files)` : ''}`);
+      const out = await runExport({ format, scope, merge, units, upAxis, fileName, keepNegatives: keepNeg, curvedStep: curved });
+      useAppStore.getState().setReady(`Exported ${out.name}${out.files > 1 ? ` (${out.files} files)` : ''}${format === 'step' ? stepSummary() : ''}`);
       setDialog(null);
     } catch (err) {
       useAppStore.getState().setError(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -66,7 +84,7 @@ export function ExportDialog() {
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100vh-32px)] w-[min(480px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-line-strong bg-surface shadow-2xl outline-none">
           <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-            <Dialog.Title className="m-0 text-base font-extrabold">Export</Dialog.Title>
+            <Dialog.Title className="m-0 flex min-w-0 items-center gap-2 text-base font-extrabold"><Ico name="export" size={19} className="shrink-0 text-accent-hi" />Export</Dialog.Title>
             <Dialog.Close aria-label="Close export" className="rounded-md p-1 text-muted hover:bg-surface-3 hover:text-ink">
               <CloseIcon />
             </Dialog.Close>
@@ -74,7 +92,7 @@ export function ExportDialog() {
           <Dialog.Description className="sr-only">Choose format, scope, units and file name.</Dialog.Description>
           <div className="overflow-y-auto px-5 py-3">
             <FieldRow label="Format" htmlFor="ex-format">
-              <select id="ex-format" value={format} onChange={(e) => setFormat(e.target.value)} className="rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+              <select id="ex-format" value={format} onChange={(e) => setFormat(e.target.value)} className="rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
                 {exportFormats.map((f) => (
                   <option key={f.id} value={f.id}>{f.label}</option>
                 ))}
@@ -95,6 +113,16 @@ export function ExportDialog() {
             <FieldRow label="One file" htmlFor="ex-merge" hint={merge ? (fmt.id.startsWith('stl') ? 'Objects merged into one mesh' : 'Objects kept separate inside one file') : 'One file per object (zipped)'}>
               <SwitchInput id="ex-merge" checked={merge} onChange={setMerge} />
             </FieldRow>
+            {fmt.id === 'step' && (
+              <FieldRow label="True round faces" htmlFor="ex-curved" hint={curved ? 'Holes, cylinders, cones, spheres and fillets become real round faces (CAD shows diameters)' : 'Every facet stays a flat face'}>
+                <SwitchInput id="ex-curved" checked={curved} onChange={setCurved} />
+              </FieldRow>
+            )}
+            {hasNegatives && fmt.ext === '3mf' && (
+              <FieldRow label="Keep negative parts editable" htmlFor="ex-neg" hint={keepNeg ? 'Written as negative volumes: the slicer cuts them and you can still move them there' : 'Cut out of the objects before saving'}>
+                <SwitchInput id="ex-neg" checked={keepNeg} onChange={setKeepNeg} />
+              </FieldRow>
+            )}
             <FieldRow label="Units" hint="Scale written to the file">
               <Segmented<Unit> label="Export units" value={units} onChange={setUnits} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'in', label: 'in' }]} />
             </FieldRow>
@@ -102,7 +130,7 @@ export function ExportDialog() {
               <Segmented<'z' | 'y'> label="Export up axis" value={fmt.forceUp ?? upAxis} onChange={(v) => !fmt.forceUp && setUpAxis(v)} options={[{ value: 'z', label: 'Z-up' }, { value: 'y', label: 'Y-up' }]} />
             </FieldRow>
             <FieldRow label="File name" htmlFor="ex-name">
-              <input id="ex-name" value={fileName} onChange={(e) => setFileName(e.target.value)} className="w-44 rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px] outline-none focus:border-accent-hi" />
+              <input id="ex-name" value={fileName} onChange={(e) => setFileName(e.target.value)} className="w-44 rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px] outline-none focus:border-accent-hi" />
             </FieldRow>
             {slots.length > 0 && (
               <div className="mt-1.5 text-xs text-muted" data-testid="filament-slots">

@@ -1,4 +1,10 @@
 export type ImageMethod = 'contour' | 'relief';
+/** Relief: flat plate, a curved panel, or a closed cylinder (lithophane lamp). */
+export type ReliefShape = 'flat' | 'curved' | 'cylinder';
+/** Keychain / badge backing plate style (contour mode). */
+export type BaseStyle = 'none' | 'offset' | 'circle' | 'rect';
+/** Keychain ring attachment position. */
+export type RingPos = 'top' | 'left' | 'right' | 'top-left' | 'top-right';
 
 export interface ImageSettings {
   method: ImageMethod;
@@ -18,6 +24,26 @@ export interface ImageSettings {
   color: number;
   /** Keep image colours on the top face (quantised to ≤ 8 colours). */
   textures: boolean;
+  /** Relief only: flat, bent into an arc, or rolled into a cylinder. */
+  shape?: ReliefShape;
+  /** Curved shape: how far round the arc goes (degrees). */
+  bend?: number;
+  /** Contour keychain base: none, offset outline around artwork, circle coin, or rounded rectangle. */
+  baseStyle?: BaseStyle;
+  /** Backing plate thickness (mm). */
+  baseThick?: number;
+  /** Offset margin around the artwork for the base (mm). */
+  baseOffset?: number;
+  /** Add a fused keychain ring / loop. */
+  keychainRing?: boolean;
+  /** Where to place the keychain ring. */
+  ringPos?: RingPos;
+  /** Keychain ring inner hole diameter — ID (mm). */
+  ringId?: number;
+  /** Keychain ring outer diameter — OD (mm). */
+  ringOd?: number;
+  /** Keychain ring thickness (mm). */
+  ringThick?: number;
 }
 
 export const DEFAULT_IMAGE_SETTINGS: ImageSettings = {
@@ -30,6 +56,14 @@ export const DEFAULT_IMAGE_SETTINGS: ImageSettings = {
   base: 0.6,
   color: 0,
   textures: false,
+  baseStyle: 'none',
+  baseThick: 2.0,
+  baseOffset: 3.0,
+  keychainRing: false,
+  ringPos: 'top',
+  ringId: 4.5,
+  ringOd: 9.5,
+  ringThick: 2.4,
 };
 
 /** Long side used for the live preview; Import uses the full image up to FULL_MAX. */

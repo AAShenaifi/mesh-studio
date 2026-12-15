@@ -99,7 +99,7 @@ function surfaceQuery(p: Float32Array, origin: Vec3, f: [Vec3, Vec3, Vec3], exte
  * "non-manifold". Snap those vertices together and drop the collapsed triangles (only if the
  * result stays closed).
  */
-function dropCollapsed(mesh: KernelMesh): KernelMesh {
+export function dropCollapsed(mesh: KernelMesh): KernelMesh {
   const { index, verts, count } = weld(mesh.positions, 1e-4);
   const tris = mesh.faceColors.length;
   const keepT: number[] = [];

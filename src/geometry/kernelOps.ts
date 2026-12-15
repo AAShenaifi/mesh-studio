@@ -153,6 +153,11 @@ export interface Extrude2DArgs {
   color: number;
   /** Clean-up: drop islands smaller than this area (mm²). */
   minArea: number;
+  /** Bevel of the front and back edges (mm) and its steps (1 = flat). */
+  bevel?: number;
+  bevelSegments?: number;
+  /** Outline only: a band this wide (mm) along every edge instead of filled shapes. */
+  outline?: number;
 }
 
 /** 2D outlines → watertight solid of the given depth, standing on z = 0, centred on the origin. */
@@ -185,11 +190,54 @@ registerOp('extrude2d', (async (a: Extrude2DArgs) => {
     shape.delete();
     throw new KernelError('The shapes are empty after cleaning (all smaller than the minimum island size).');
   }
+  if (a.outline && a.outline > 0) {
+    const outer = shape.offset(a.outline / 2, 'Round');
+    const inner = shape.offset(-a.outline / 2, 'Round');
+    shape.delete();
+    shape = outer.subtract(inner);
+    outer.delete();
+    inner.delete();
+  }
   const b = shape.bounds();
   const centred = shape.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2]);
   shape.delete();
-  const solid = keep(Manifold.extrude(centred, a.depth));
+  let solid = keep(Manifold.extrude(centred, a.depth));
   const area = centred.area();
+  if (a.bevel && a.bevel > 1e-3) {
+    // what a cutter of the bevel's shape takes away while it runs along every edge
+    const bv = a.bevel, seg = Math.max(1, Math.min(6, Math.round(a.bevelSegments ?? 1)));
+    const lev = Array.from({ length: seg + 1 }, (_, i) => (seg === 1 ? [bv * i, bv * i] : [bv * Math.sin((i / seg) * (Math.PI / 2)), bv * (1 - Math.cos((i / seg) * (Math.PI / 2)))]) as [number, number]);
+    const loops = centred.simplify(Math.min(0.02, bv * 0.05)).toPolygons();
+    const count = loops.reduce((t, l) => t + l.length, 0) * seg * 2;
+    if (count > 12000) throw new KernelError('The outline is too detailed for a bevel. Lower the curve detail or the bevel steps.');
+    const cuts = [];
+    for (const l of loops) for (let i = 0; i < l.length; i++) {
+      const n = l.length, p = l[i]!, q = l[(i + 1) % n]!, dirOf = (j: number) => { const a = l[((j % n) + n) % n]!, b = l[(((j + 1) % n) + n) % n]!; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+      const dir = dirOf(i);
+      // round the cutter only as far as the outline turns at each end
+      const fan = (other: number) => {
+        let turn = other - dir;
+        while (turn > Math.PI) turn -= 2 * Math.PI;
+        while (turn < -Math.PI) turn += 2 * Math.PI;
+        const st = Math.max(1, Math.ceil(Math.abs(turn) / (Math.PI / 9)));
+        return Array.from({ length: st + 1 }, (_, k) => dir + (turn * k) / st).flatMap((a) => [a + Math.PI / 2, a - Math.PI / 2]);
+      };
+      const ends = [[p, fan(dirOf(i - 1))], [q, fan(dirOf(i + 1))]] as const;
+      for (let k = 0; k < seg; k++) for (const top of [true, false]) {
+        const pts: Vec3[] = [];
+        for (const [[x, y], angles] of ends) for (const j of [k, k + 1]) {
+          const [h, r0] = lev[j]!, r = Math.max(1e-4, r0), z = a.depth - bv + h + (j === seg ? 0.01 : 0);
+          for (const t of angles) pts.push([x + r * Math.cos(t), y + r * Math.sin(t), top ? z : a.depth - z]);
+        }
+        cuts.push(Manifold.hull(pts));
+      }
+    }
+    const all = Manifold.union(cuts);
+    cuts.forEach((c) => c.delete());
+    solid = keep(keep(solid.subtract(all)).simplify(Math.min(0.01, bv * 0.03)));
+    all.delete();
+    if (solid.isEmpty()) throw new KernelError('The bevel is too large for these letters.');
+  }
   centred.delete();
   return { mesh: fromManifold(solid, () => a.color), area, size: [b.max[0] - b.min[0], b.max[1] - b.min[1]] };
 }) as never);

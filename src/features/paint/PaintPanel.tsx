@@ -49,9 +49,14 @@ export function PaintPanel() {
         <Segmented<PaintToolKind> label="Paint tool" value={p.tool} onChange={(t) => p.set({ tool: t })} options={[{ value: 'brush', label: 'Brush' }, { value: 'bucket', label: 'Bucket fill' }]} />
       </FieldRow>
       {p.tool === 'brush' ? (
-        <FieldRow label="Brush radius" htmlFor="pt-radius">
-          <NumberInput id="pt-radius" value={p.radius} min={0.05} max={500} suffix="mm" onCommit={(v) => p.set({ radius: v })} />
-        </FieldRow>
+        <>
+          <FieldRow label="Brush radius" htmlFor="pt-radius">
+            <NumberInput id="pt-radius" value={p.radius} min={0.05} max={500} suffix="mm" onCommit={(v) => p.set({ radius: v })} />
+          </FieldRow>
+          <FieldRow label="Fine edges" htmlFor="pt-fine" hint="Splits only the triangles under the brush border after each stroke">
+            <SwitchInput id="pt-fine" checked={p.fine} onChange={(v) => p.set({ fine: v })} />
+          </FieldRow>
+        </>
       ) : (
         <FieldRow label="Stop at edges sharper than" htmlFor="pt-angle" hint="180° fills the whole same-coloured region">
           <NumberInput id="pt-angle" value={p.angle} min={0} max={180} suffix="°" onCommit={(v) => p.set({ angle: v })} />

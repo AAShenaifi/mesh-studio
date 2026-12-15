@@ -41,6 +41,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     measureSnapPx: num(s.measureSnapPx, d.measureSnapPx, LIMITS.measureSnapPx),
     stepQuality: s.stepQuality === 'draft' || s.stepQuality === 'fine' || s.stepQuality === 'normal' ? s.stepQuality : d.stepQuality,
     stepPerPart: bool(s.stepPerPart, d.stepPerPart),
+    lockLayout: bool(s.lockLayout, d.lockLayout),
+    embedProjectPicture: bool(s.embedProjectPicture, d.embedProjectPicture),
   };
 }
 

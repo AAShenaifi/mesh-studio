@@ -55,7 +55,7 @@ export function DropOverlay() {
       <div className="rounded-2xl border-2 border-dashed border-accent-hi bg-accent/15 px-10 py-8 text-center">
         <UploadIcon className="mx-auto mb-2 text-accent-soft" width={30} height={30} />
         <b className="block text-lg">Drop to open</b>
-        <span className="text-[13px] text-muted">STL, OBJ, GLB, or glTF with its .bin and textures</span>
+        <span className="text-[13px] text-muted">STL, 3MF, OBJ, STEP, PLY, GLB or glTF (with its .bin and textures)</span>
       </div>
     </div>
   );

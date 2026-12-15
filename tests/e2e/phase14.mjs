@@ -29,6 +29,10 @@ const radial = (c) => page.evaluate(({ c, centre }) => {
 }, { c, centre });
 const clickCentre = async (dx = 0, dy = 0) => {
   const cb = await page.locator('[data-testid=viewport] canvas').boundingBox();
+  // the new flow follows the cursor first, then a click fixes the spot
+  await page.mouse.move(cb.x + cb.width / 2 + dx - 5, cb.y + cb.height / 2 + dy - 5);
+  await page.mouse.move(cb.x + cb.width / 2 + dx, cb.y + cb.height / 2 + dy, { steps: 4 });
+  await page.waitForTimeout(150);
   await page.mouse.click(cb.x + cb.width / 2 + dx, cb.y + cb.height / 2 + dy);
 };
 
@@ -44,10 +48,12 @@ await setNum('#tx-size', 10);
 await textPanel().getByRole('radio', { name: 'Emboss' }).click();
 await setNum('#tx-depth', 1);
 await textPanel().locator('#tx-color').selectOption('3');
-await textPanel().getByRole('button', { name: /Place text on surface/ }).click();
+await textPanel().getByTestId('text-move').click();
 await page.evaluate(() => window.__meshStudio.app.getState().requestCamera('front', 'selection'));
 await page.waitForTimeout(500);
 await clickCentre();
+await page.waitForTimeout(150);
+await textPanel().getByTestId('text-apply').click();
 await settle(page);
 let a = await analyze();
 let r = await radial(3);
@@ -66,10 +72,12 @@ await page.evaluate(() => window.__meshStudio.app.getState().setPanelOpen('Add t
 await textPanel().getByRole('radio', { name: 'Engrave' }).click();
 await setNum('#tx-depth', 0.8);
 await textPanel().locator('#tx-color').selectOption('-1');
-await textPanel().getByRole('button', { name: /Place text on surface/ }).click();
+await textPanel().getByTestId('text-move').click();
 await page.evaluate(() => window.__meshStudio.app.getState().requestCamera('front', 'selection'));
 await page.waitForTimeout(500);
 await clickCentre();
+await page.waitForTimeout(150);
+await textPanel().getByTestId('text-apply').click();
 await settle(page);
 a = await analyze();
 const depthOk = await page.evaluate(() => {
@@ -98,10 +106,12 @@ await setNum('#tx-svgw', 10);
 await textPanel().getByRole('radio', { name: 'Emboss' }).click();
 await setNum('#tx-depth', 1);
 await textPanel().locator('#tx-color').selectOption('5');
-await textPanel().getByRole('button', { name: /Place SVG on surface/ }).click();
+await textPanel().getByTestId('text-move').click();
 await page.evaluate(() => window.__meshStudio.app.getState().requestCamera('front', 'selection'));
 await page.waitForTimeout(500);
 await clickCentre();
+await page.waitForTimeout(150);
+await textPanel().getByTestId('text-apply').click();
 await settle(page);
 a = await analyze();
 r = await radial(5);

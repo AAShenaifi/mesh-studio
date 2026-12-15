@@ -7,6 +7,7 @@ import { CameraControls } from './CameraControls';
 import { SceneObjects } from './SceneObjects';
 import { StudioLights } from './StudioLights';
 import { WorkspaceGrid } from './WorkspaceGrid';
+import { W50ModelBed } from '../w50/BedLabels';
 import { Gizmo } from './Gizmo';
 import { viewportOverlays } from './overlays';
 
@@ -34,6 +35,7 @@ export function Viewport() {
       <color attach="background" args={[background]} />
       <StudioLights />
       <WorkspaceGrid />
+      <W50ModelBed />
       <SceneObjects />
       <Gizmo />
       {viewportOverlays.map((Overlay, i) => (

@@ -18,21 +18,72 @@ import { useCutStore } from './features/cut/cutStore';
 import { useImageImportStore } from './features/imageImport/store';
 import { addPrimitive, runBoolean } from './features/booleans/ops';
 import { snapToObjects } from './viewport/Gizmo';
+import { constrainDrag, useAlignGuides, useDragModifiers } from './viewport/alignGuides';
 import { GENERATORS } from './features/generators/catalog';
 import { renderToObject } from './features/generators/generate';
 import { Box3, Vector3 } from 'three';
 import { measure, measureViewport, pickFeature, useMeasureStore } from './features/measure/featureMeasure';
-import { useTextStore } from './features/tools/surfaceText';
+import { flatShape, useTextStore } from './features/tools/surfaceText';
 import { ghostInfo } from './features/tools/TextGhost';
+import * as projectApi from './features/project/project';
+import { applyFillet, useFilletStore } from './features/model/fillet';
+import { viewportApi } from './features/model/shared';
+import { applyFit, fitPickFrom, useFitStore } from './features/model/fit';
+import { splitForBed, useSplitStore } from './features/model/plateSplit';
+import { addSupports, useSupportStore } from './features/model/supports';
+import { runSketch, useSketchStore } from './features/model/sketch';
+import { runSymmetrize, useSymStore } from './features/model/symmetrize';
+import { previewSettled, usePreviewStore } from './features/booleans/preview';
+import { snapToFaces, surfaceSamples, worldSamples } from './viewport/faceSnap';
+import { meshRegistry } from './viewport/SceneObjects';
+import { flushAutosave, hasUnsavedWork, useProjectStore } from './features/project/autosave';
+import { IS_WEB } from './platform';
+import { lastStepStats, stepFile } from './features/export/moreWriters';
 
 // Small inspection hook for automated tests and power users (read the stores, call actions).
-(window as unknown as { __meshStudio: unknown }).__meshStudio = { text: useTextStore, ghost: ghostInfo, app: useAppStore, scene: useSceneStore, settings: useSettingsStore, geo, analyze: analyzeObject, cut: useCutStore, imageImport: useImageImportStore, tools: { addPrimitive, runBoolean }, measure: { pickFeature, measure, store: useMeasureStore, viewport: measureViewport },
-  generators: { list: GENERATORS, code: (name: string, code: string) => renderToObject(name, code, {}), render: (id: string) => { const g = GENERATORS.find((x) => x.id === id)!; return renderToObject(g.name, g.scad, {}, g.id); } },
+(window as unknown as { __meshStudio: unknown }).__meshStudio = { model: { viewport: viewportApi, fillet: useFilletStore, applyFillet, fit: useFitStore, applyFit, fitPickFrom, split: useSplitStore, splitForBed, supports: useSupportStore, addSupports, sketch: useSketchStore, runSketch, sym: useSymStore, runSymmetrize, boolPreview: usePreviewStore, previewSettled,
+    /** Face snap of object `id` at its current place against the other visible objects (tests). */
+    faceSnap: (id: string, axes: string, dist: number) => {
+      const s = useSceneStore.getState();
+      const o = s.objects.find((x) => x.id === id)!;
+      const meshes = s.objects.filter((x) => x.id !== id && x.visible).map((x) => meshRegistry.get(x.id)).filter((m) => !!m) as never[];
+      const r = snapToFaces(worldSamples(surfaceSamples(o), o, new Vector3()), meshes, axes, dist, meshRegistry.get(id));
+      return { dx: r.delta.x, dy: r.delta.y, dz: r.delta.z, hits: r.hits.join(', ') };
+    } }, project: { ...projectApi, flush: flushAutosave, store: useProjectStore }, text: useTextStore, textShape: flatShape, ghost: ghostInfo, app: useAppStore, scene: useSceneStore, settings: useSettingsStore, geo, analyze: analyzeObject, cut: useCutStore, imageImport: useImageImportStore, tools: { addPrimitive, runBoolean }, measure: { pickFeature, measure, store: useMeasureStore, viewport: measureViewport },
+  /** STEP text of the given objects (all when omitted) plus the surfaces found per part (tests). */
+  step: (ids?: string[], curved = true) => {
+    const s = useSceneStore.getState();
+    const objs = s.objects.filter((o) => (ids ? ids.includes(o.id) : true));
+    const text = stepFile(objs.map((o) => ({ name: o.name, positions: geo.worldPositions(o), faceColors: o.faceColors })), s.palette, 'mm', 'test.step', curved);
+    return { text, parts: lastStepStats.parts };
+  },
+  generators: { list: GENERATORS, code: (name: string, code: string) => renderToObject(name, code, {}), codeWith: (name: string, code: string, values: Record<string, string | number | boolean>) => renderToObject(name, code, values), render: (id: string) => { const g = GENERATORS.find((x) => x.id === id)!; return renderToObject(g.name, g.scad, {}, g.id); } },
+  /** Lazily loaded workspaces and tools (tests). */
+  slicer: () => import('./slicer/api'),
+  cad: () => import('./cad/api'),
+  studio: () => import('./studio/api'),
+  cam: () => import('./cam/api'),
+  resin: () => import('./resin/api'),
+  draft: () => import('./draft/api'),
+  scans: () => import('./features/pointcloud/api'),
+  assembly: () => import('./features/assembly/mate'),
+  litho: () => import('./features/lithophane/api'),
+  clipboard: () => import('./features/clipboard/clipboard'),
+  modeltools: () => import('./features/modeltools/api'),
+  versions: () => import('./features/project/versions'),
+  collab: () => import('./collab/api'),
   /** Object-snap maths for tests: boxes as [minX,minY,minZ,maxX,maxY,maxZ]. */
   snapToObjects: (box: number[], others: number[][], axes: string, d: number) => {
     const b = (a: number[]) => new Box3(new Vector3(a[0], a[1], a[2]), new Vector3(a[3], a[4], a[5]));
     const r = snapToObjects(b(box), others.map(b), axes, d);
-    return { dx: r.delta.x, dy: r.delta.y, dz: r.delta.z, hits: r.hits.join(', ') };
+    return { dx: r.delta.x, dy: r.delta.y, dz: r.delta.z, hits: r.hits.join(', '), at: r.at };
+  },
+  /** Ctrl/Shift drag-axis constraint (tests). */
+  dragModifiers: useDragModifiers,
+  alignGuides: useAlignGuides,
+  constrainDrag: (start: [number, number, number], pos: [number, number, number], ctrl: boolean, shift: boolean) => {
+    const r = constrainDrag(new Vector3(...start), new Vector3(...pos), ctrl, shift);
+    return [r.x, r.y, r.z];
   },
 };
 
@@ -50,9 +101,13 @@ window.addEventListener('error', (e) => {
 });
 // Warn before leaving with edits that only live in this tab.
 window.addEventListener('beforeunload', (e) => {
-  if (useSceneStore.getState().objects.length && useSceneStore.getState().past.length) {
+  if (hasUnsavedWork()) {
     e.preventDefault();
   }
+});
+// Notify the local desktop server when the window closes so MeshStudio.exe exits cleanly.
+if (!IS_WEB) window.addEventListener('pagehide', () => {
+  try { navigator.sendBeacon('/app/closing'); } catch { /* ignore */ }
 });
 
 const root = document.getElementById('root');

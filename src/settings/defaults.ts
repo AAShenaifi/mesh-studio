@@ -29,6 +29,10 @@ export interface Settings {
   stepQuality: 'draft' | 'normal' | 'fine';
   /** STEP assemblies: one object per part (true) or one merged object. */
   stepPerPart: boolean;
+  /** When true, Arrange (and any future automatic packing) is a no-op: manual placement is never disturbed. */
+  lockLayout: boolean;
+  /** Embed a viewport thumbnail in saved project versions (off = smaller files, no picture of the model is stored). */
+  embedProjectPicture: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -50,6 +54,8 @@ export const DEFAULT_SETTINGS: Settings = {
   measureSnapPx: 8,
   stepQuality: 'normal',
   stepPerPart: true,
+  lockLayout: false,
+  embedProjectPicture: true,
 };
 
 export const LIMITS = {

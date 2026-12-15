@@ -12,9 +12,13 @@ export interface CameraRequest {
 export type LoadStatus = { kind: 'idle' } | { kind: 'loading'; name: string } | { kind: 'ready'; message: string };
 
 export type SidebarTab = 'scene' | 'edit' | 'paint' | 'create';
-export type DialogName = 'settings' | 'export' | 'shortcuts' | null;
+/** Top-level workspaces: mesh modeler, parametric CAD, slicer, CAM (CNC/laser toolpaths). */
+export type Workspace = 'model' | 'studio' | 'cad' | 'render' | 'slice' | 'resin' | 'cam' | 'draft' | 'printers';
+export type DialogName = 'settings' | 'export' | 'shortcuts' | 'tools' | null;
 
 interface AppState {
+  workspace: Workspace;
+  setWorkspace: (w: Workspace) => void;
   status: LoadStatus;
   error: string | null;
   /** Non-blocking notice (warnings from tools). */
@@ -52,6 +56,8 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>()((set) => ({
+  workspace: 'model',
+  setWorkspace: (workspace) => set({ workspace, activeTool: null }),
   status: { kind: 'idle' },
   error: null,
   notice: null,

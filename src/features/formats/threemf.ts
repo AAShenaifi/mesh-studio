@@ -53,16 +53,59 @@ export async function build3mf(parts: ExportPart[], palette: string[], unit: Uni
     xml.push('  <basematerials id="1">', ...used.map((c, i) => `   <base name="Colour ${i + 1}" displaycolor="#${hexOf(c)}FF"/>`), '  </basematerials>');
   }
   const codes = used.map((_, i) => encodeTriangleState(i + 1));
-  parts.forEach((p, i) => {
+  // PrusaSlicer-style volumes (also read by Bambu Studio for 3MF files from other apps): the object's mesh holds
+  // its own triangles first, then each negative volume's; Slic3r_PE_model.config gives the ranges and types.
+  const volumeConfig: string[] = [];
+  const hasNegatives = parts.some((p) => p.negatives?.length);
+  parts.forEach((p0, i) => {
+    let p = p0;
+    const own = p0.faceColors.length;
+    const ranges: Array<{ name: string; first: number; last: number; type: 'ModelPart' | 'NegativeVolume' }> = [{ name: p0.name, first: 0, last: own - 1, type: 'ModelPart' }];
+    if (p0.negatives?.length) {
+      const extra = p0.negatives.reduce((n, x) => n + x.positions.length / 9, 0);
+      const positions = new Float32Array((own + extra) * 9);
+      positions.set(p0.positions, 0);
+      const faceColors = new Uint16Array(own + extra).fill(p0.faceColors[0] ?? 0);
+      faceColors.set(p0.faceColors, 0);
+      let at = own;
+      for (const n of p0.negatives) {
+        positions.set(n.positions, at * 9);
+        const k = n.positions.length / 9;
+        ranges.push({ name: n.name, first: at, last: at + k - 1, type: 'NegativeVolume' });
+        at += k;
+      }
+      p = { name: p0.name, positions, faceColors };
+    }
+    if (hasNegatives) {
+      volumeConfig.push(
+        ` <object id="${i + 2}" instances_count="1">`,
+        `  <metadata type="object" key="name" value="${esc(p0.name)}"/>`,
+        ...(p0.id ? [`  <metadata type="object" key="MeshStudio:id" value="${esc(p0.id)}"/>`] : []),
+      );
+      for (const r of ranges) {
+        volumeConfig.push(
+          `  <volume firstid="${r.first}" lastid="${r.last}">`,
+          `   <metadata type="volume" key="name" value="${esc(r.name)}"/>`,
+          `   <metadata type="volume" key="volume_type" value="${r.type}"/>`,
+          `   <metadata type="volume" key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>`,
+          '  </volume>',
+        );
+      }
+      volumeConfig.push(' </object>');
+    }
     const { index, verts, count } = weld(p.positions, 1e-6);
     const id = i + 2;
     const objSlot = slot.get(p.faceColors[0] ?? 0) ?? 0;
-    xml.push(slicer ? `  <object id="${id}" type="model" name="${esc(p.name)}">` : `  <object id="${id}" type="model" name="${esc(p.name)}" pid="1" pindex="${objSlot}">`, '   <mesh>', '    <vertices>');
+    xml.push(slicer ? `  <object id="${id}" type="model" name="${esc(p.name)}">` : `  <object id="${id}" type="model" name="${esc(p.name)}" pid="1" pindex="${objSlot}">`);
+    // Mesh Studio's own stable object id (scene.types.ts), so another tool (slicer, printer agent) can
+    // reference the same part again across re-exports, independent of the 3MF resource id above.
+    if (p0.id) xml.push('   <metadatagroup>', `    <metadata name="MeshStudio:id">${esc(p0.id)}</metadata>`, '   </metadatagroup>');
+    xml.push('   <mesh>', '    <vertices>');
     for (let v = 0; v < count; v++) xml.push(`     <vertex x="${num(verts[v * 3]!)}" y="${num(verts[v * 3 + 1]!)}" z="${num(verts[v * 3 + 2]!)}"/>`);
     xml.push('    </vertices>', '    <triangles>');
     for (let t = 0; t < p.faceColors.length; t++) {
       const s = slot.get(p.faceColors[t]!) ?? 0;
-      const attrs = slicer ? ` paint_color="${codes[s]}" slic3rpe:mmu_segmentation="${codes[s]}"` : s !== objSlot ? ` pid="1" p1="${s}"` : '';
+      const attrs = t >= own ? '' : slicer ? ` paint_color="${codes[s]}" slic3rpe:mmu_segmentation="${codes[s]}"` : s !== objSlot ? ` pid="1" p1="${s}"` : '';
       xml.push(`     <triangle v1="${index[t * 3]}" v2="${index[t * 3 + 1]}" v3="${index[t * 3 + 2]}"${attrs}/>`);
     }
     xml.push('    </triangles>', '   </mesh>', '  </object>');
@@ -72,6 +115,7 @@ export async function build3mf(parts: ExportPart[], palette: string[], unit: Uni
   zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>');
   zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>');
   zip.file('3D/3dmodel.model', xml.join('\n'));
+  if (hasNegatives) zip.file('Metadata/Slic3r_PE_model.config', ['<?xml version="1.0" encoding="UTF-8"?>', '<config>', ...volumeConfig, '</config>'].join('\n'));
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'model/3mf' });
 }
 
@@ -179,17 +223,24 @@ export async function load3mf(file: File, existing: SceneObject[]): Promise<Scen
   const out: SceneObject[] = [];
   const filaments = await filamentColours(zip, root);
   const extruders = await objectExtruders(zip);
+  const negatives = await negativeVolumes(zip);
   const filamentIndex = (k: number) => paletteIndexFor(palette, filaments[k - 1] ?? DEFAULT_FILAMENTS[(k - 1) % DEFAULT_FILAMENTS.length]!);
   let current = 1; // default filament of the build item being collected
 
-  const collect = (model: ModelDoc, id: string, m: Matrix4, acc: { pos: number[]; col: number[] }, depth = 0) => {
+  // negative volumes (PrusaSlicer ranges / Bambu negative parts) are collected apart and become negative parts
+  let item = '';
+  let neg: { pos: number[]; col: number[] } = { pos: [], col: [] };
+  const collect = (model: ModelDoc, id: string, m: Matrix4, acc0: { pos: number[]; col: number[] }, depth = 0) => {
     const o = model.objects.get(id);
     if (!o || depth > 16) return;
+    const ranges = depth === 0 ? negatives.ranges.get(id) ?? [] : [];
+    const wholeNegative = depth === 1 && negatives.parts.has(`${item}/${id}`);
     if (o.positions) {
       const v = new Vector3();
       const mirror = m.determinant() < 0;
       for (let t = 0; t < o.positions.length / 9; t++) {
         const order = mirror ? [0, 2, 1] : [0, 1, 2];
+        const acc = wholeNegative || ranges.some(([a, b]) => t >= a && t <= b) ? neg : acc0;
         for (const k of order) {
           v.set(o.positions[t * 9 + k * 3]!, o.positions[t * 9 + k * 3 + 1]!, o.positions[t * 9 + k * 3 + 2]!).applyMatrix4(m).multiplyScalar(model.unitScale);
           acc.pos.push(v.x, v.y, v.z);
@@ -203,7 +254,7 @@ export async function load3mf(file: File, existing: SceneObject[]): Promise<Scen
     }
     for (const c of o.components) {
       const target = c.path ? models.get(c.path.startsWith('/') ? c.path : '/' + c.path) ?? model : model;
-      collect(target, c.objectId, m.clone().multiply(c.transform), acc, depth + 1);
+      collect(target, c.objectId, m.clone().multiply(c.transform), acc0, depth + 1);
     }
   };
 
@@ -212,10 +263,21 @@ export async function load3mf(file: File, existing: SceneObject[]): Promise<Scen
   for (const it of list) {
     const acc = { pos: [] as number[], col: [] as number[] };
     current = extruders.get(it.id) ?? 1;
+    item = it.id;
+    neg = { pos: [], col: [] };
     collect(root, it.id, it.t, acc);
     if (!acc.col.length) continue;
     const name = root.objects.get(it.id)?.name ?? file.name.replace(/\.3mf$/i, '');
-    out.push(createObject(name, new Float32Array(acc.pos), Uint16Array.from(acc.col), { kind: 'file', format: '3mf', fileName: file.name }, 'beside', [...existing, ...out]));
+    const main = createObject(name, new Float32Array(acc.pos), Uint16Array.from(acc.col), { kind: 'file', format: '3mf', fileName: file.name }, 'beside', [...existing, ...out]);
+    out.push(main);
+    if (neg.col.length) {
+      // keep the negative volume where it was relative to its object
+      const n = createObject(`${name} negative`, new Float32Array(neg.pos), Uint16Array.from(neg.col), { kind: 'file', format: '3mf', fileName: file.name }, 'keep');
+      const before = createObject(name, new Float32Array(acc.pos), Uint16Array.from(acc.col), { kind: 'file', format: '3mf', fileName: file.name }, 'keep');
+      const d = [main.position[0] - before.position[0], main.position[1] - before.position[1], main.position[2] - before.position[2]];
+      before.geometry.dispose();
+      out.push({ ...n, role: 'negative', position: [n.position[0] + d[0]!, n.position[1] + d[1]!, n.position[2] + d[2]!] });
+    }
   }
   if (!out.length) throw new Error(`${file.name} contains no triangles.`);
   if (palette.length !== useSceneStore.getState().palette.length) useSceneStore.setState({ palette });
@@ -247,6 +309,27 @@ async function filamentColours(zip: JSZip, root: ModelDoc): Promise<string[]> {
     if (out.length) return out;
   }
   return [];
+}
+
+/** Negative volumes: PrusaSlicer triangle ranges (by object id) and Bambu Studio negative parts ("object/part"). */
+async function negativeVolumes(zip: JSZip): Promise<{ ranges: Map<string, Array<[number, number]>>; parts: Set<string> }> {
+  const ranges = new Map<string, Array<[number, number]>>();
+  const parts = new Set<string>();
+  for (const file of zip.file(/^Metadata\/(model_settings|Slic3r_PE_model)\.config$/i)) {
+    const doc = new DOMParser().parseFromString(await file.async('string'), 'application/xml');
+    for (const obj of Array.from(doc.getElementsByTagName('object'))) {
+      const id = obj.getAttribute('id') ?? '';
+      for (const v of Array.from(obj.getElementsByTagName('volume'))) {
+        const type = Array.from(v.getElementsByTagName('metadata')).find((m) => m.getAttribute('key') === 'volume_type')?.getAttribute('value');
+        if (type !== 'NegativeVolume') continue;
+        const l = ranges.get(id) ?? [];
+        l.push([Number(v.getAttribute('firstid')), Number(v.getAttribute('lastid'))]);
+        ranges.set(id, l);
+      }
+      for (const p of Array.from(obj.getElementsByTagName('part'))) if (p.getAttribute('subtype') === 'negative_part') parts.add(`${id}/${p.getAttribute('id')}`);
+    }
+  }
+  return { ranges, parts };
 }
 
 /** Object-level default extruder (1-based) by build object id, from Bambu or PrusaSlicer model config. */

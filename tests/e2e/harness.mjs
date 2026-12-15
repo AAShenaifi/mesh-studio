@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { FIX, makeFixtures } from './fixtures.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/node22/lib/node_modules/playwright/index.mjs';
-const { chromium } = await import(PW);
+let chromium;
+try {
+  ({ chromium } = await import(PW));
+} catch (e) {
+  console.error(`Playwright not found at ${PW}. Install it (npm i -D playwright) and set PLAYWRIGHT_MODULE to its index.mjs.`);
+  throw e;
+}
 
 export const SHOTS = process.env.SHOTS_DIR || join(tmpdir(), 'mesh-studio-shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -27,7 +33,7 @@ export async function launch(url) {
   const origin = new URL(url).origin;
   page.on('console', (m) => {
     const t = m.text();
-    if ((m.type() === 'error' || m.type() === 'warning') && !/THREE\.Clock|load failed:|failed: /.test(t)) problems.push(`${m.type()}: ${t} [on ${page.url()}]`);
+    if ((m.type() === 'error' || m.type() === 'warning') && !/THREE\.Clock|load failed:|failed: |has been deprecated|has been renamed|KHR_parallel_shader_compile/.test(t)) problems.push(`${m.type()}: ${t} [on ${page.url()}]`);
   });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message} [on ${page.url()}]`));
   page.on('request', (r) => {

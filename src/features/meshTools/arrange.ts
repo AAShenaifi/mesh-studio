@@ -6,6 +6,7 @@ import { droppedToGrid, selectedObjects, useSceneStore } from '../../store/useSc
 import { boxOf, worldBox } from '../../scene/geometry';
 import type { SceneObject, Vec3 } from '../../scene/types';
 import { useAppStore } from '../../store/useAppStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 
 interface Rect { w: number; h: number; x: number; y: number }
 
@@ -47,6 +48,10 @@ const moved = (o: SceneObject, dx: number, dy: number, dz = 0): SceneObject => (
 
 /** Packs the given objects (or all visible ones) on the grid with `spacing` mm between footprints. */
 export function arrange(spacing: number) {
+  if (useSettingsStore.getState().lockLayout) {
+    useAppStore.getState().setReady('Layout is locked: turn off "Lock layout" to arrange.');
+    return;
+  }
   const s = useSceneStore.getState();
   const targets = s.selectedIds.length > 1 ? selectedObjects(s) : s.objects.filter((o) => o.visible);
   if (!targets.length) return;

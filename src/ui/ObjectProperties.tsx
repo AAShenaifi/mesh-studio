@@ -7,6 +7,7 @@ import { triCount, type SceneObject, type Vec3 } from '../scene/types';
 import { formatLength, mmToUnit, unitToMm, type Unit } from '../settings/units';
 import { Button, NumberInput, SwitchInput } from './primitives';
 import { applyNegatives } from '../features/meshTools/negatives';
+import { editKind, openEditor } from './EditOverlay';
 
 const AXES = ['X', 'Y', 'Z'] as const;
 const AXIS_COLOR = ['text-axis-x', 'text-axis-y', 'text-axis-z'] as const;
@@ -35,7 +36,7 @@ export function Dimensions({ size, unit }: { size: Vec3; unit: Unit }) {
   return (
     <dl className="m-0 grid grid-cols-3 gap-1.5" aria-label="Dimensions">
       {AXES.map((axis, i) => (
-        <div key={axis} className="rounded-[7px] border border-line bg-surface-2 px-2.5 py-1.5">
+        <div key={axis} className="rounded-ui-sm border border-line bg-surface-2 px-2.5 py-1.5">
           <dt className={`text-[11px] font-bold uppercase tracking-[0.6px] ${AXIS_COLOR[i]}`}>{axis}</dt>
           <dd className="m-0 truncate font-mono text-[13px] font-bold" title={formatLength(size[i]!, unit)}>
             {formatLength(size[i]!, unit, false)}
@@ -77,9 +78,14 @@ function SingleObject({ o, unit }: { o: SceneObject; unit: Unit }) {
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name.trim() && name !== o.name && updateObject('Rename', o.id, { name: name.trim() })}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        className="mb-1 w-full rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px] font-bold outline-none focus:border-accent-hi"
+        className="mb-1 w-full rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px] font-bold outline-none focus:border-accent-hi"
       />
       <p className="m-0 mb-1 text-xs text-muted">{triCount(o).toLocaleString()} triangles · {o.source.kind === 'file' ? o.source.fileName : o.source.kind}</p>
+      {editKind(o) && (
+        <Button variant="primary" className="mb-1" data-testid="edit-params" onClick={() => openEditor(o)}>
+          {editKind(o) === 'generator' ? 'Edit parameters' : editKind(o) === 'cad' ? 'Edit in CAD' : 'Edit settings'}
+        </Button>
+      )}
       <Dimensions size={size} unit={unit} />
       <Vec3Row idPrefix="pos" label="Position" unit={unit} value={o.position.map((v) => mmToUnit(v, unit)) as Vec3} onCommit={(a, v) => setAxis('position', a, unitToMm(v, unit), 'Move')} />
       <Vec3Row idPrefix="rot" label="Rotation" unit="°" value={o.rotation.map((v) => v / RAD) as Vec3} min={-3600} max={3600} onCommit={(a, v) => setAxis('rotation', a, v * RAD, 'Rotate')} />

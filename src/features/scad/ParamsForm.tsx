@@ -17,7 +17,7 @@ function TextParam({ p, value, onChange }: { p: ScadParam; value: string; onChan
   };
   return (
     <div>
-      <input id={`gp-${p.name}`} dir="auto" value={draft} onChange={(e) => set(e.target.value)} className="w-full rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px] outline-none focus:border-accent-hi" />
+      <input id={`gp-${p.name}`} dir="auto" value={draft} onChange={(e) => set(e.target.value)} className="w-full rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px] outline-none focus:border-accent-hi" />
       {/^word_/.test(p.name) && (
         <div className="mt-1 flex flex-wrap gap-1">
           {SYMBOLS.map((s) => (
@@ -37,7 +37,7 @@ export function ParamsForm({ groups, values, onChange }: { groups: ParamGroup[];
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g, gi) => (
-        <details key={g.name} open={gi < 4} className="rounded-[10px] border border-line">
+        <details key={g.name} open={gi < 4} className="rounded-ui border border-line">
           <summary className="cursor-pointer px-3 py-1.5 text-xs font-bold uppercase tracking-[0.6px] text-accent-soft">{g.name}</summary>
           <div className="flex flex-col gap-2 px-3 pb-3 pt-1">
             {g.params.map((p) => {
@@ -60,7 +60,7 @@ export function ParamsForm({ groups, values, onChange }: { groups: ParamGroup[];
                   ) : p.type === 'number' ? (
                     <input id={`gp-${p.name}`} type="number" step="any" value={Number(v)} onChange={(e) => e.target.value !== '' && !isNaN(+e.target.value) && onChange(p.name, +e.target.value)} className="w-full rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-right font-mono text-[12px]" />
                   ) : p.type === 'select' ? (
-                    <select id={`gp-${p.name}`} value={String(v)} onChange={(e) => onChange(p.name, p.valueType === 'number' ? +e.target.value : e.target.value)} className="w-full rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+                    <select id={`gp-${p.name}`} value={String(v)} onChange={(e) => onChange(p.name, p.valueType === 'number' ? +e.target.value : e.target.value)} className="w-full rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
                       {p.options!.map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
                       ))}

@@ -3,7 +3,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useSceneStore } from '../store/useSceneStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { disposeObject } from './dispose';
-import { formatBytes, formatOf, MODEL_EXTENSIONS, type ModelFormat } from './formats';
+import { formatBytes, formatOf, MODEL_EXTENSIONS, nativeCadHint, type ModelFormat } from './formats';
 import { isSidecar, LoadError, parseGltf, parseObj, parseStl } from './parsers';
 import { flattenObject, yUpToZUp } from '../scene/fromThree';
 import { createObject } from '../scene/create';
@@ -91,10 +91,12 @@ export async function openFiles(input: FileList | File[]): Promise<void> {
   const files = Array.from(input);
   const app = useAppStore.getState();
   const models = files.filter(isModelIn(files));
+  // files from other CAD programs (SolidWorks .sldprt, Inventor .ipt, …): say what to export instead
+  const cadHints = files.filter((f) => !models.includes(f)).map((f) => nativeCadHint(f.name)).filter((h): h is string => !!h);
   if (!models.length) {
     const names = files.map((f) => f.name).join(', ');
     const exts = [...MODEL_EXTENSIONS, ...extraLoaders.keys()].map((e) => '.' + e).join(', ');
-    app.setError(files.length ? `Unsupported file: ${names}. Mesh Studio opens ${exts}.` : 'No file was received. Try dropping the file again.');
+    app.setError(cadHints.length ? cadHints.join(' ') : files.length ? `Unsupported file: ${names}. Mesh Studio opens ${exts}.` : 'No file was received. Try dropping the file again.');
     return;
   }
   const token = ++loadToken;
@@ -111,7 +113,7 @@ export async function openFiles(input: FileList | File[]): Promise<void> {
     app.setReady(`Loaded ${loaded.length === 1 ? models[0]!.name : loaded.length + ' objects'} (${formatBytes(bytes)}) in ${ms} ms`);
     if (useSettingsStore.getState().autoFitOnLoad) useAppStore.getState().requestCamera('iso');
   }
-  if (errors.length) app.setError(errors.join(' '));
+  if (errors.length || cadHints.length) app.setError([...errors, ...cadHints].join(' '));
   else if (!loaded.length) app.setReady('Ready');
 }
 

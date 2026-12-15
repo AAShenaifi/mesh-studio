@@ -1,7 +1,8 @@
 {
   "name": "mesh-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "4.0.0",
+  "author": "aashenaifi <https://aashenaifi.com>",
   "type": "module",
   "description": "Browser-based 3D mesh modification and model prep workstation",
   "engines": {
@@ -11,9 +12,12 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test:engine": "node tests/engine/run.mjs",
+    "test:e2e": "node tests/e2e/run-all.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.20.0",
     "@fontsource/cairo": "^5.3.0",
     "@radix-ui/react-dialog": "^1.1.23",
     "@radix-ui/react-popover": "^1.1.23",
@@ -26,16 +30,25 @@
     "@react-three/fiber": "^9.8.1",
     "jszip": "^3.10.2",
     "manifold-3d": "^3.5.4",
+    "mp4-muxer": "^5.2.2",
     "occt-import-js": "^0.0.23",
+    "onnxruntime-web": "^1.31.1",
+    "opencascade.js": "^1.1.1",
+    "opentype.js": "^1.3.4",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "replicad": "^1.1.0",
+    "replicad-opencascadejs": "^1.1.0",
     "three": "^0.186.1",
+    "three-gpu-pathtracer": "^0.0.26",
     "three-mesh-bvh": "^0.9.15",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^26.6.3",
+    "@types/opentype.js": "^1.3.10",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.186.0",

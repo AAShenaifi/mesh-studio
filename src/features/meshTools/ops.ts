@@ -145,6 +145,32 @@ export async function autoOrientForPrinting() {
   );
 }
 
+/**
+ * Fill holes / gaps / cracks in the selected mesh and make it watertight, without
+ * revoxelising (so surface detail is kept). Reuses the kernel `repair` op: weld,
+ * drop degenerate/duplicate triangles, then cap every open boundary loop.
+ * It does NOT remove embossed text or logos from a surface — that needs manual
+ * region selection and is not implemented.
+ */
+export async function fillHolesSelected(obj?: SceneObject) {
+  const o = obj ?? one();
+  if (!o) return null;
+  const s = useSceneStore.getState();
+  const res = await app().run('Fill holes', () =>
+    kernel<{ mesh: KernelMesh; report: { holesFilled: number; removedTriangles: number; manifold: boolean } }>('repair', { mesh: kernelMesh(o), paletteSize: s.palette.length }),
+  );
+  if (!res) return null;
+  const r = res.report;
+  if (r.holesFilled || r.removedTriangles) replaceMesh(o, res.mesh, `Fill holes in ${o.name}`, { kind: 'repair' });
+  app().setReady(
+    r.holesFilled || r.removedTriangles
+      ? `Fill holes: closed ${r.holesFilled} opening${r.holesFilled === 1 ? '' : 's'}${r.removedTriangles ? `, removed ${r.removedTriangles} bad triangle${r.removedTriangles === 1 ? '' : 's'}` : ''}. ${r.manifold ? 'The mesh is now watertight.' : 'Still not fully watertight — for heavier damage use Rebuild as solid.'}`
+      : (r.manifold ? `${o.name} has no open holes — it is already watertight.` : `${o.name} has no simple holes to fill, but is still not watertight (complex damage) — try Rebuild as solid.`),
+  );
+  if (!r.manifold) app().setNotice('Fill holes could not fully close this mesh. For heavier damage use Rebuild as solid (Analysis panel).');
+  return r;
+}
+
 /** Rebuild as one clean solid (fixes self-intersections, overlaps and small gaps; loses detail below the resolution). */
 export async function remeshSelected(resolution: number) {
   const o = one();

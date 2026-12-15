@@ -6,29 +6,12 @@
 // The app turns those into controls and passes changes with -D, so the same parser works for AI output.
 // echo("INFO: ...") lines are shown to the user as computed facts about the part.
 
-const FONT_TABLE = `
-function font_name(k) =
-  k == "archivo"  ? "Archivo Black" :
-  k == "anton"    ? "Anton" :
-  k == "bebas"    ? "Bebas Neue" :
-  k == "blackops" ? "Black Ops One" :
-  k == "pacifico" ? "Pacifico" :
-  k == "sans"     ? "Liberation Sans:style=Bold" :
-  k == "serif"    ? "Liberation Serif:style=Bold" :
-  k == "mono"     ? "Liberation Mono:style=Bold" :
-  k == "stencil"  ? "Allerta Stencil" :
-  k == "cairo"    ? "Cairo:style=Black" :
-  k == "tajawal"  ? "Tajawal:style=ExtraBold" :
-  k == "lalezar"  ? "Lalezar" :
-  k == "naskh"    ? "Noto Naskh Arabic:style=Bold" : "Liberation Sans:style=Bold";
-function has_arabic(s) = len([for (c = s) if (ord(c) >= 1536 && ord(c) <= 1791) 1]) > 0;
-`;
-
-const FONT_OPTS = 'archivo:Archivo Black, anton:Anton, bebas:Bebas Neue, blackops:Black Ops One, pacifico:Pacifico (script), sans:Sans Bold, serif:Serif Bold, mono:Mono Bold, stencil:Allerta Stencil, cairo:Cairo (Arabic + English), tajawal:Tajawal (Arabic), lalezar:Lalezar (Arabic), naskh:Noto Naskh (Arabic)';
+import { FONT_OPTS, FONT_TABLE } from './fonts.js';
 
 import { MORE_1 } from './catalogMore1.js';
 import { MORE_2 } from './catalogMore2.js';
 import { LASER } from './catalogLaser.js';
+import { MORE_3 } from './catalogMore3.js';
 
 export const CATEGORIES = [
   { id: 'org', name: 'Organization' },
@@ -45,6 +28,7 @@ export const CATEGORIES = [
   { id: 'text', name: 'Names & Text' },
   { id: 'acc', name: 'Accessories' },
   { id: 'toys', name: 'Toys & Games' },
+  { id: 'fidget', name: 'Fidgets & Keycaps' },
   { id: 'laser', name: 'Laser cutting (export SVG / DXF)' },
 ];
 
@@ -709,5 +693,6 @@ echo(str("INFO: Shaft hole ", shaft_d + 2 * fit, " mm", shaft == "d" ? str(", fl
 `},
 ...MORE_1,
 ...MORE_2,
+...MORE_3,
 ...LASER,
 ];

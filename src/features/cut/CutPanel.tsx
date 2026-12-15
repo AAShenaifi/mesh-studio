@@ -10,7 +10,8 @@ import { kernel, kernelMesh } from '../../geometry/kernel';
 import type { KernelMesh } from '../../geometry/protocol';
 import { mmToUnit, unitToMm } from '../../settings/units';
 import { Button, FieldRow, NumberInput, Segmented, SwitchInput } from '../../ui/primitives';
-import { cutNormal, quatFor, useCutStore } from './cutStore';
+import { cutNormal, cutU, isShaped, quatFor, useCutStore } from './cutStore';
+import type { CutProfile } from '../../geometry/cutProfile';
 import { grooveDefaults, type ConnectorShape, type ConnectorStyle } from '../../ported/cut/connectors';
 
 const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) } as const;
@@ -37,6 +38,7 @@ export function resetPlane(o: SceneObject, axis: Vector3) {
     position: c.toArray() as [number, number, number],
     quaternion: quatFor(axis),
     groove: { ...st.groove, depth: r(g.depth), width: r(g.width) },
+    region: { ...st.region, width: r(Math.max(1, Math.max(size.x, size.y, size.z) / 2)), length: r(Math.max(1, Math.max(size.x, size.y, size.z) / 2)) },
   });
   st.setConnectors({ points: [] });
 }
@@ -65,11 +67,53 @@ async function runSlabs(target: SceneObject): Promise<boolean> {
   return true;
 }
 
+/** Wave / zigzag / dovetail / stepped cut surface and/or a local (box) cut. */
+async function runShaped(target: SceneObject): Promise<boolean> {
+  const scene = useSceneStore.getState();
+  const st = useCutStore.getState();
+  const n = cutNormal(st);
+  const f = st.face;
+  const what = st.region.enabled ? 'Local cut' : `${PROFILE_LABEL[f.profile]} cut`;
+  const res = await useAppStore.getState().run(what, () =>
+    kernel<{ above: KernelMesh; below: KernelMesh; volumes: number[] }>('cutShaped', {
+      mesh: kernelMesh(target),
+      normal: n.toArray(),
+      origin: st.position,
+      u: cutU(st).toArray(),
+      profile: f.profile,
+      amplitude: f.amplitude,
+      period: f.period,
+      clearance: f.profile === 'flat' && !st.region.enabled ? 0 : f.clearance,
+      region: st.region.enabled ? { width: st.region.width, length: st.region.length, height: st.region.height } : null,
+      gap: st.gap,
+      paletteSize: scene.palette.length,
+    }),
+  );
+  if (!res) return false;
+  const src = { kind: 'cut' as const };
+  const local = st.region.enabled;
+  let above = createObject(`${target.name} (${local ? 'cut-out' : 'top'})`, res.above.positions, res.above.faceColors, src, 'keep');
+  let below = createObject(`${target.name} (${local ? 'rest' : 'bottom'})`, res.below.positions, res.below.faceColors, src, 'keep');
+  if (st.layFlat && !local) {
+    below = faceDown(below, n.clone());
+    above = faceDown(above, n.clone().negate());
+    const bb = worldBox(below), ab = worldBox(above);
+    above = { ...above, position: [above.position[0] + bb.max.x + 8 - ab.min.x, above.position[1] + (bb.getCenter(new Vector3()).y - ab.getCenter(new Vector3()).y), above.position[2]] };
+  }
+  const made = st.keep === 'upper' ? [above] : st.keep === 'lower' ? [below] : [below, above];
+  scene.replaceObjects(`${what} ${target.name}`, [target.id], made);
+  useAppStore.getState().setReady(`${what} of ${target.name}${st.keep === 'both' ? ' into 2 parts' : `, kept the ${st.keep} part`}`);
+  useAppStore.getState().setActiveTool(null);
+  useAppStore.getState().requestCamera('fit', 'selection');
+  return true;
+}
+
 export async function runCut(): Promise<boolean> {
   const scene = useSceneStore.getState();
   const target = selectedObjects(scene)[0];
   if (!target) return false;
   const st = useCutStore.getState();
+  if (isShaped(st)) return runShaped(target);
   if (st.mode === 'plane' && st.slabs > 1) return runSlabs(target);
   const n = cutNormal(st);
   const offset = n.dot(new Vector3(...st.position));
@@ -202,12 +246,13 @@ export function CutPanel() {
       <FieldRow label="Cut type">
         <Segmented label="Cut type" value={st.mode} onChange={(m) => st.set({ mode: m })} options={[{ value: 'plane', label: 'Plane' }, { value: 'dovetail', label: 'Dovetail' }]} />
       </FieldRow>
-      {st.mode === 'plane' && (
+      {st.mode === 'plane' && <ShapedFields />}
+      {st.mode === 'plane' && !isShaped(st) && (
         <FieldRow label="Slabs" htmlFor="cut-slabs" hint={st.slabs > 1 ? 'Equal slices along the normal (plane position ignored)' : '1 = one cut at the plane'}>
           <NumberInput id="cut-slabs" value={st.slabs} min={1} max={200} integer onCommit={(v) => st.set({ slabs: v })} />
         </FieldRow>
       )}
-      {st.mode === 'dovetail' ? <DovetailFields /> : st.slabs > 1 ? null : <ConnectorFields />}
+      {st.mode === 'dovetail' ? <DovetailFields /> : st.slabs > 1 || isShaped(st) ? null : <ConnectorFields />}
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         <Button onClick={() => setActiveTool(null)}>Cancel</Button>
         <Button variant="primary" disabled={!!busy} onClick={() => void runCut()}>
@@ -250,7 +295,7 @@ function ConnectorFields() {
           {c.type === 'snap' && <p className="m-0 text-xs text-muted">Snap-fit: a slotted, barbed plug on the lower part clicks into a socket with a groove in the upper part (round only).</p>}
           {c.type !== 'snap' && (<>
           <FieldRow label="Shape">
-            <select aria-label="Connector shape" value={c.shape} onChange={(e) => setC({ shape: e.target.value as ConnectorShape })} className="rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+            <select aria-label="Connector shape" value={c.shape} onChange={(e) => setC({ shape: e.target.value as ConnectorShape })} className="rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
               {SHAPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </FieldRow>
@@ -312,5 +357,68 @@ function DovetailFields() {
         <NumberInput id="dt-wtol" value={g.widthTolerance} min={0} max={2} suffix="mm" onCommit={(widthTolerance) => up({ widthTolerance })} />
       </FieldRow>
     </>
+  );
+}
+
+const PROFILE_LABEL: Record<CutProfile, string> = { flat: 'Flat', wave: 'Wave', zigzag: 'Zigzag', dovetail: 'Dovetail', step: 'Stepped' };
+
+/** Cut surface shape (flat, S-wave, zigzag, sliding dovetails, step) and the local-cut box. */
+function ShapedFields() {
+  const f = useCutStore((s) => s.face);
+  const r = useCutStore((s) => s.region);
+  const set = useCutStore((s) => s.set);
+  const upF = (patch: Partial<typeof f>) => set({ face: { ...f, ...patch } });
+  const upR = (patch: Partial<typeof r>) => set({ region: { ...r, ...patch } });
+  return (
+    <div className="flex flex-col gap-1" data-testid="cut-shape">
+      <FieldRow label="Cut surface" htmlFor="cut-profile">
+        <select id="cut-profile" aria-label="Cut surface" value={f.profile} onChange={(e) => upF({ profile: e.target.value as CutProfile })} className="rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
+          {(Object.keys(PROFILE_LABEL) as CutProfile[]).map((k) => <option key={k} value={k}>{PROFILE_LABEL[k]}{k === 'dovetail' ? ' (sliding row)' : k === 'wave' ? ' (S-curve)' : ''}</option>)}
+        </select>
+      </FieldRow>
+      {f.profile !== 'flat' && (
+        <>
+          <p className="m-0 text-xs text-muted">
+            {f.profile === 'dovetail'
+              ? 'A row of dovetail tabs: the halves slide together along the ridges (yellow line = profile).'
+              : f.profile === 'step'
+                ? 'One step across the cut (a lap joint), so the halves cannot slide sideways.'
+                : 'The cut surface undulates, giving the glue joint more area and a self-locating fit.'}
+          </p>
+          <FieldRow label="Height (peak to peak)" htmlFor="cut-amp">
+            <NumberInput id="cut-amp" value={f.amplitude} min={0.2} max={500} suffix="mm" onCommit={(amplitude) => upF({ amplitude })} />
+          </FieldRow>
+          {f.profile !== 'step' && (
+            <FieldRow label="Repeat length" htmlFor="cut-period">
+              <NumberInput id="cut-period" value={f.period} min={1} max={1000} suffix="mm" onCommit={(period) => upF({ period })} />
+            </FieldRow>
+          )}
+          <FieldRow label="Direction" htmlFor="cut-face-angle" hint="Turns the profile about the plane normal">
+            <NumberInput id="cut-face-angle" value={f.angle} min={-180} max={180} suffix="°" onCommit={(angle) => upF({ angle })} />
+          </FieldRow>
+        </>
+      )}
+      {(f.profile !== 'flat' || r.enabled) && (
+        <FieldRow label="Clearance" htmlFor="cut-clear" hint="Even gap between the halves so printed parts fit">
+          <NumberInput id="cut-clear" value={f.clearance} min={0} max={5} suffix="mm" onCommit={(clearance) => upF({ clearance })} />
+        </FieldRow>
+      )}
+      <FieldRow label="Local cut (box only)" htmlFor="cut-local" hint="Cut only inside a box on the plane instead of the whole plane">
+        <SwitchInput id="cut-local" checked={r.enabled} onChange={(enabled) => upR({ enabled })} />
+      </FieldRow>
+      {r.enabled && (
+        <>
+          <FieldRow label="Box width" htmlFor="cut-box-w">
+            <NumberInput id="cut-box-w" value={r.width} min={0.5} max={10000} suffix="mm" onCommit={(width) => upR({ width })} />
+          </FieldRow>
+          <FieldRow label="Box length" htmlFor="cut-box-l">
+            <NumberInput id="cut-box-l" value={r.length} min={0.5} max={10000} suffix="mm" onCommit={(length) => upR({ length })} />
+          </FieldRow>
+          <FieldRow label="Box height" htmlFor="cut-box-h" hint="Above the plane; 0 = through the whole object">
+            <NumberInput id="cut-box-h" value={r.height} min={0} max={10000} suffix="mm" onCommit={(height) => upR({ height })} />
+          </FieldRow>
+        </>
+      )}
+    </div>
   );
 }

@@ -17,7 +17,7 @@ export function PrimitivesPanel() {
   const [color, setColor] = useState(0);
   return (
     <div className="flex flex-col gap-1">
-      <Segmented<Kind> label="Primitive" value={kind} onChange={setKind} options={[{ value: 'box', label: 'Box' }, { value: 'cylinder', label: 'Cylinder' }, { value: 'sphere', label: 'Sphere' }, { value: 'cone', label: 'Cone' }]} />
+      <Segmented<Kind> label="Primitive" value={kind} onChange={setKind} options={[{ value: 'box', label: 'Box', icon: 'cube' }, { value: 'cylinder', label: 'Cylinder', icon: 'cylinder' }, { value: 'sphere', label: 'Sphere', icon: 'sphere' }, { value: 'cone', label: 'Cone', icon: 'cone' }]} />
       {kind === 'box' && (
         <>
           <FieldRow label="Width (X)" htmlFor="pr-x"><NumberInput id="pr-x" value={x} min={0.01} max={1e5} suffix="mm" onCommit={setX} /></FieldRow>

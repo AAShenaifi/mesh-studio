@@ -1,0 +1,20 @@
+// Test / power-user hooks for the CAM workspace (window.__meshStudio.cam()).
+export { useCam, setSource, setDoc, patchSetup, patchStock, patchOp, patchTool, addOp, addTool, removeOp, moveOp, regenerate, settled, simulateAll, setTime, setSimRes, resetSim, live, activeOps, machine, resetDoc } from './store';
+export { useCamUi, openCamWith } from './handoff';
+export { gcodeFor, svgFor, dxfFor, times } from './output';
+export { clearance, testPart } from './engine/client';
+export { feedsSpeeds, MATERIALS, chipFor, defaultTool } from './types';
+export { postProcess, opTime, jobTime } from './engine/post';
+export { cutterOf, profile } from './engine/dropcutter';
+export { jobCheck } from './output';
+export { checkJob } from './check';
+export { svgCurves, dxfCurves, readPicture } from './files';
+export { turnPoints, tiltPoints, turnedStock, swing, stockInfo } from './engine/ops';
+export { probeProgram, defaultProbe } from './probe';
+export { CylSim } from './engine/rotarySim';
+export * as grbl from './machine/grbl';
+export * as camera from './machine/camera';
+export * as lathe from './lathe/lathe';
+export { profileOfSoup } from './lathe/LathePanel';
+export * as ruida from './machine/ruida';
+export { rdFor } from './output';

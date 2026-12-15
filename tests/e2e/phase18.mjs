@@ -40,7 +40,7 @@ async function exportAs(format, name, scope = 'All') {
 // ---------- generator library ----------
 await page.getByRole('tab', { name: 'Create' }).click();
 const G = page.locator('[data-panel="Generators (OpenSCAD)"]');
-ok((await G.locator('[data-generator]').count()) === 91, '91 generators in the library');
+ok((await G.locator('[data-generator]').count()) === 104, '104 generators in the library');
 await G.getByRole('searchbox', { name: 'Search generators' }).fill('skådis');
 ok((await G.locator('[data-generator]').count()) === 4, 'search "skådis" finds the 4 pegboard generators');
 await G.getByRole('searchbox', { name: 'Search generators' }).fill('');

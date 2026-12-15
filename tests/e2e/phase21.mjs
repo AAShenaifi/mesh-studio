@@ -10,6 +10,7 @@ const analyze = () => page.evaluate(async () => window.__meshStudio.analyze(wind
 await page.evaluate(() => window.__meshStudio.tools.addPrimitive('cylinder', [30, 30, 40], 96, 0));
 await settle(page);
 await page.getByRole('tab', { name: 'Edit' }).click();
+await page.evaluate(() => window.__meshStudio.app.getState().setPanelOpen('Add text', true));
 await panel('Add text').getByRole('radio', { name: 'On surface' }).click();
 ok((await panel('Add text').getByRole('radio', { name: 'Wrap' }).getAttribute('aria-checked')) === 'true', 'Wrap is the default for surface placement');
 await panel('Add text').getByRole('radio', { name: 'SVG' }).click();

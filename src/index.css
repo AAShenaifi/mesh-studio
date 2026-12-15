@@ -17,6 +17,9 @@
   --color-ok: #58c48e;
   --color-warn: #f0b64e;
   --color-err: #ef6b73;
+  /* Light text on warning / error tints. */
+  --color-warn-ink: #ffe2a8;
+  --color-err-ink: #ffd3d6;
   --color-info: #7fb4ff;
   --color-axis-x: #ff8a8a;
   --color-axis-y: #8dde8d;
@@ -55,6 +58,16 @@
   :focus-visible {
     outline: 2px solid var(--color-accent-soft);
     outline-offset: 2px;
+  }
+  /* Text fields that drop the outline (outline-none) still show where the caret is. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):focus,
+  textarea:focus,
+  select:focus {
+    box-shadow: 0 0 0 1px var(--color-accent-hi);
+  }
+  /* Buttons answer the press. */
+  button:not(:disabled):active {
+    filter: brightness(0.88);
   }
   input[type='color'] {
     -webkit-appearance: none;

@@ -5,7 +5,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Sphere, Vector3 } from 'th
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js';
 import { hexToLinear255 } from '../../scene/palette';
 
-function Fit({ geometry }: { geometry: BufferGeometry | null }) {
+function Fit({ geometry, fitKey }: { geometry: BufferGeometry | null; fitKey?: string }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   const invalidate = useThree((s) => s.invalidate);
@@ -22,12 +22,12 @@ function Fit({ geometry }: { geometry: BufferGeometry | null }) {
     controls?.update();
     invalidate();
     // refit only when the size class changes, not on every slider step
-  }, [geometry ? Math.round(Math.log2((geometry.boundingSphere?.radius ?? 1) + 1) * 4) : 0, controls]);
+  }, [geometry ? Math.round(Math.log2((geometry.boundingSphere?.radius ?? 1) + 1) * 4) : 0, controls, fitKey]);
   return null;
 }
 
 /** Small live 3D preview of the image import result. */
-export function PreviewCanvas({ positions, triColor, colors, base }: { positions: Float32Array | null; triColor: Uint8Array | null; colors: string[]; base: string }) {
+export function PreviewCanvas({ positions, triColor, colors, base, fitKey }: { positions: Float32Array | null; triColor: Uint8Array | null; colors: string[]; base: string; fitKey?: string }) {
   const geometry = useMemo(() => {
     if (!positions || !positions.length || !triColor) return null;
     const g = new BufferGeometry();
@@ -56,7 +56,7 @@ export function PreviewCanvas({ positions, triColor, colors, base }: { positions
         </mesh>
       )}
       <OrbitControls makeDefault enableDamping={false} />
-      <Fit geometry={geometry} />
+      <Fit geometry={geometry} fitKey={fitKey} />
     </Canvas>
   );
 }

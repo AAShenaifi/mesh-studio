@@ -30,7 +30,7 @@ export class ViewportErrorBoundary extends Component<{ children: ReactNode }, St
           <button
             type="button"
             onClick={() => this.setState({ error: null })}
-            className="rounded-[7px] border border-line-strong bg-surface-2 px-3 py-1.5 text-[13px] font-bold hover:bg-surface-3"
+            className="rounded-ui-sm border border-line-strong bg-surface-2 px-3 py-1.5 text-[13px] font-bold hover:bg-surface-3"
           >
             Try again
           </button>

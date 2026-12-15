@@ -1,3 +1,4 @@
+import { Ico } from '../../ui/Ico';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useSceneStore } from '../../store/useSceneStore';
@@ -9,7 +10,8 @@ import { decode, loadRaster, processImage } from './client';
 import { importImage } from './importImage';
 import { PreviewCanvas } from './PreviewCanvas';
 import { useImageImportStore } from './store';
-import { PREVIEW_MAX, type ImageMethod, type ProcessResult, type RasterRGBA } from './types';
+import { useLithoStore } from '../lithophane/store';
+import { PREVIEW_MAX, type BaseStyle, type ImageMethod, type ProcessResult, type RasterRGBA, type ReliefShape, type RingPos } from './types';
 
 /** Draws the image with the selected pixels (contour) or heights (relief) highlighted. */
 function drawOverlay(canvas: HTMLCanvasElement, img: RasterRGBA, res: ProcessResult | null, method: ImageMethod) {
@@ -108,7 +110,7 @@ export function ImageImportDialog() {
           }}
         >
           <div className="flex items-center justify-between border-b border-line px-5 py-3">
-            <Dialog.Title className="m-0 truncate text-base font-extrabold">{editId ? 'Re-tune image' : 'Import image'} · {name}</Dialog.Title>
+            <Dialog.Title className="m-0 flex min-w-0 items-center gap-2 truncate text-base font-extrabold"><Ico name="image" size={19} className="shrink-0 text-accent-hi" />{editId ? 'Re-tune image' : 'Import image'} · {name}</Dialog.Title>
             <Dialog.Close aria-label="Close image import" className="rounded-md p-1 text-muted hover:bg-surface-3 hover:text-ink">
               <CloseIcon />
             </Dialog.Close>
@@ -116,7 +118,7 @@ export function ImageImportDialog() {
           <Dialog.Description className="sr-only">Choose how the image becomes a 3D object. The highlighted pixels are what will be raised.</Dialog.Description>
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_340px] gap-4 overflow-y-auto p-4 max-md:grid-cols-1">
             <div className="flex min-h-[280px] flex-col gap-2">
-              <div className="grid flex-1 place-items-center rounded-[10px] border border-line bg-[repeating-conic-gradient(#221a2c_0_25%,#1a1422_0_50%)] bg-[length:16px_16px] p-2">
+              <div className="grid flex-1 place-items-center rounded-ui border border-line bg-[repeating-conic-gradient(#221a2c_0_25%,#1a1422_0_50%)] bg-[length:16px_16px] p-2">
                 {img ? (
                   <canvas
                     ref={canvas}
@@ -148,6 +150,18 @@ export function ImageImportDialog() {
               <FieldRow label="Method">
                 <Segmented<ImageMethod> label="Method" value={s.method} onChange={(m) => set({ method: m })} options={[{ value: 'contour', label: 'Contour' }, { value: 'relief', label: 'Relief' }]} />
               </FieldRow>
+              {contour && (
+                <div className="my-1 flex items-center justify-between rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1.5">
+                  <span className="text-[12px] font-bold text-accent-hi">Keychain Maker</span>
+                  <button
+                    type="button"
+                    className="rounded-md bg-accent px-2.5 py-1 text-[11.5px] font-bold text-white hover:opacity-90"
+                    onClick={() => set({ method: 'contour', width: 50, depth: 1.6, baseStyle: 'offset', baseThick: 2.0, baseOffset: 3.0, keychainRing: true, ringPos: 'top', ringId: 4.5, ringOd: 9.5, ringThick: 2.0 })}
+                  >
+                    1-Click Keychain Preset
+                  </button>
+                </div>
+              )}
               <label className="mt-1 text-xs font-semibold text-muted" htmlFor="ii-levels">
                 Levels {contour ? '(which pixels are selected)' : '(ink that reaches full height)'}: {s.threshold}
               </label>
@@ -163,6 +177,73 @@ export function ImageImportDialog() {
               <FieldRow label={contour ? 'Depth' : 'Relief height'} htmlFor="ii-depth">
                 <NumberInput id="ii-depth" value={mmToUnit(s.depth, unit)} min={mmToUnit(0.05, unit)} max={mmToUnit(500, unit)} suffix={unit} onCommit={(v) => set({ depth: unitToMm(v, unit) })} />
               </FieldRow>
+              {contour && (
+                <>
+                  <FieldRow label="Base style" hint="Backing plate under your logo/image">
+                    <Segmented<BaseStyle>
+                      label="Base style"
+                      value={s.baseStyle ?? 'none'}
+                      onChange={(v) => set({ baseStyle: v })}
+                      options={[
+                        { value: 'none', label: 'None' },
+                        { value: 'offset', label: 'Offset' },
+                        { value: 'circle', label: 'Circle' },
+                        { value: 'rect', label: 'Rect' },
+                      ]}
+                    />
+                  </FieldRow>
+                  {(s.baseStyle ?? 'none') !== 'none' && (
+                    <>
+                      <FieldRow label="Base thickness" htmlFor="ii-bthick">
+                        <NumberInput id="ii-bthick" value={mmToUnit(s.baseThick ?? 2, unit)} min={mmToUnit(0.4, unit)} max={mmToUnit(50, unit)} suffix={unit} onCommit={(v) => set({ baseThick: unitToMm(v, unit) })} />
+                      </FieldRow>
+                      <FieldRow label="Offset margin" htmlFor="ii-boff" hint="Border around the image outline">
+                        <NumberInput id="ii-boff" value={mmToUnit(s.baseOffset ?? 3, unit)} min={mmToUnit(0.5, unit)} max={mmToUnit(30, unit)} suffix={unit} onCommit={(v) => set({ baseOffset: unitToMm(v, unit) })} />
+                      </FieldRow>
+                    </>
+                  )}
+                  <FieldRow label="Keychain ring" htmlFor="ii-ring" hint="Fused loop for a keyring">
+                    <SwitchInput id="ii-ring" checked={!!s.keychainRing} onChange={(v) => set({ keychainRing: v })} />
+                  </FieldRow>
+                  {s.keychainRing && (
+                    <>
+                      <FieldRow label="Ring position">
+                        <select
+                          aria-label="Ring position"
+                          value={s.ringPos ?? 'top'}
+                          onChange={(e) => set({ ringPos: e.target.value as RingPos })}
+                          className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[12px] text-ink"
+                        >
+                          <option value="top">Top center</option>
+                          <option value="top-left">Top left</option>
+                          <option value="top-right">Top right</option>
+                          <option value="left">Left side</option>
+                          <option value="right">Right side</option>
+                        </select>
+                      </FieldRow>
+                      <FieldRow label="Ring ID / OD" htmlFor="ii-rid">
+                        <div className="flex items-center gap-1.5">
+                          <NumberInput id="ii-rid" value={mmToUnit(s.ringId ?? 4.5, unit)} min={mmToUnit(1.5, unit)} max={mmToUnit(40, unit)} suffix={unit} onCommit={(v) => set({ ringId: unitToMm(v, unit) })} />
+                          <NumberInput id="ii-rod" value={mmToUnit(s.ringOd ?? 9.5, unit)} min={mmToUnit(3, unit)} max={mmToUnit(60, unit)} suffix={unit} onCommit={(v) => set({ ringOd: unitToMm(v, unit) })} />
+                        </div>
+                      </FieldRow>
+                      <FieldRow label="Ring thickness" htmlFor="ii-rthick">
+                        <NumberInput id="ii-rthick" value={mmToUnit(s.ringThick ?? 2.4, unit)} min={mmToUnit(0.8, unit)} max={mmToUnit(20, unit)} suffix={unit} onCommit={(v) => set({ ringThick: unitToMm(v, unit) })} />
+                      </FieldRow>
+                    </>
+                  )}
+                </>
+              )}
+              {!contour && (
+                <FieldRow label="Shape" hint={s.shape === 'cylinder' ? 'Rolled into a lamp shade: width is the distance round' : s.shape === 'curved' ? 'Bent into an arc that stands up (curved lithophane)' : 'Flat plate'}>
+                  <Segmented<ReliefShape> label="Relief shape" value={s.shape ?? 'flat'} onChange={(v) => set({ shape: v })} options={[{ value: 'flat', label: 'Flat' }, { value: 'curved', label: 'Curved' }, { value: 'cylinder', label: 'Cylinder' }]} />
+                </FieldRow>
+              )}
+              {!contour && s.shape === 'curved' && (
+                <FieldRow label="Bend" htmlFor="ii-bend" hint="How far round the arc goes">
+                  <NumberInput id="ii-bend" value={s.bend ?? 120} min={10} max={350} suffix="°" onCommit={(v) => set({ bend: v })} />
+                </FieldRow>
+              )}
               {!contour && (
                 <FieldRow label="Base thickness" htmlFor="ii-base">
                   <NumberInput id="ii-base" value={mmToUnit(s.base, unit)} min={mmToUnit(0.1, unit)} max={mmToUnit(100, unit)} suffix={unit} onCommit={(v) => set({ base: unitToMm(v, unit) })} />
@@ -178,12 +259,15 @@ export function ImageImportDialog() {
               <FieldRow label="Textures" htmlFor="ii-tex" hint="Keep image colours on the top face (up to 8 colours)">
                 <SwitchInput id="ii-tex" checked={s.textures} onChange={(v) => set({ textures: v })} />
               </FieldRow>
-              <div className="mt-2 h-56 overflow-hidden rounded-[10px] border border-line">
+              <div className="mt-2 h-56 overflow-hidden rounded-ui border border-line">
                 <PreviewCanvas positions={res?.positions ?? null} triColor={res?.triColor ?? null} colors={res?.colors ?? []} base={palette[s.color] ?? palette[0]!} />
               </div>
             </div>
           </div>
           <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+            <Button variant="ghost" className="mr-auto" onClick={() => { if (!blob) return; close(); useLithoStore.getState().openFor(blob, name); }}>
+              Make a lithophane instead
+            </Button>
             <Dialog.Close asChild>
               <Button variant="ghost">Cancel</Button>
             </Dialog.Close>

@@ -1,5 +1,6 @@
 import { glb, objWithMtl, stlAscii, stlBinary, type ExportPart } from './writers';
-import { amfFile, plyFile, scadFile, stepFile } from './moreWriters';
+import { amfFile, plyFile, scadFile } from './moreWriters';
+import { buildStep } from './stepClient';
 import { laserDxf, laserSvg } from './laser';
 
 export interface OutFile {
@@ -17,7 +18,7 @@ export interface ExportFormat {
   colors: boolean;
   /** Colours become filament slots (1, 2, …) in a slicer; the dialog lists the mapping. */
   filamentSlots?: boolean;
-  build: (parts: ExportPart[], baseName: string, palette: string[], ctx: { units: import('../../settings/units').Unit }) => Promise<OutFile[]>;
+  build: (parts: ExportPart[], baseName: string, palette: string[], ctx: { units: import('../../settings/units').Unit; curved?: boolean }) => Promise<OutFile[]>;
 }
 
 export const exportFormats: ExportFormat[] = [
@@ -34,7 +35,7 @@ export const exportFormats: ExportFormat[] = [
     },
   },
   { id: 'glb', label: 'GLB (binary glTF)', ext: 'glb', forceUp: 'y', colors: true, build: async (parts, base, palette) => [{ name: `${base}.glb`, data: await glb(parts, palette) }] },
-  { id: 'step', label: 'STEP (solid for CAD, planar faces)', ext: 'step', colors: true, build: async (parts, base, palette, ctx) => [{ name: `${base}.step`, data: stepFile(parts, palette, ctx.units, `${base}.step`) }] },
+  { id: 'step', label: 'STEP (solid for CAD, true round faces)', ext: 'step', colors: true, build: async (parts, base, palette, ctx) => [{ name: `${base}.step`, data: await buildStep(parts, palette, ctx.units, `${base}.step`, ctx.curved !== false) }] },
   { id: 'scad', label: 'OpenSCAD (.scad polyhedron)', ext: 'scad', colors: true, build: async (parts, base, palette) => [{ name: `${base}.scad`, data: scadFile(parts, palette) }] },
   { id: 'ply', label: 'PLY (binary, colours)', ext: 'ply', colors: true, build: async (parts, base, palette) => [{ name: `${base}.ply`, data: plyFile(parts, palette) }] },
   { id: 'svg-laser', label: 'SVG outline (laser, top view)', ext: 'svg', forceUp: 'z', colors: false, build: async (parts, base, _p, ctx) => [{ name: `${base}.svg`, data: await laserSvg(parts, ctx.units, 'project') }] },

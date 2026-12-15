@@ -11,6 +11,7 @@ registerLoader('ply', (file, _all, existing) => loadPly(file, existing));
 registerLoader('amf', (file, _all, existing) => loadAmf(file, existing));
 registerLoader('wrl', (file, _all, existing) => loadVrml(file, existing));
 registerLoader('vrml', (file, _all, existing) => loadVrml(file, existing));
+for (const ext of ['fbx', 'dae', '3ds', 'lwo', 'kmz', 'off']) registerLoader(ext, async (file, _all, existing) => (await import('./moreFormats')).loadMore(ext, file, existing));
 registerLoader('svg', (file, _all, existing) => extrudeSvgFile(file, existing));
 
 registerExportFormat(

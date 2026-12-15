@@ -156,8 +156,9 @@ export function SceneObjects() {
     if (!explode) return null;
     const vis = objects.filter((o) => o.visible);
     if (vis.length < 2) return null;
-    const c = boxOf(vis).getCenter(new Vector3());
-    const size = boxOf(vis).getSize(new Vector3()).length();
+    const bb = boxOf(vis);
+    const c = bb.getCenter(new Vector3());
+    const size = bb.getSize(new Vector3()).length();
     return new Map(vis.map((o) => {
       const d = worldBox(o).getCenter(new Vector3()).sub(c);
       if (d.lengthSq() < 1e-9) d.set(0, 0, 1);

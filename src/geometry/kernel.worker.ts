@@ -4,6 +4,13 @@ import { KernelError, freeScope, ops } from './kernelCore';
 import './kernelOps';
 import './kernelOpsPrep';
 import './kernelOpsSurface';
+import './kernelOpsModel';
+import './kernelOpsSlice';
+import './kernelOpsName';
+import './kernelOpsCut';
+import './kernelOpsAsm';
+import './kernelOpsInterlock';
+import './kernelOpsCloud';
 import type { KernelRequest } from './protocol';
 
 function transferables(value: unknown, out: Transferable[] = []): Transferable[] {

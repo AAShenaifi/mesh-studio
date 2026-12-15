@@ -11,6 +11,8 @@ import { ScadError } from '../generators/generate';
 import { placeOnSurface, useTextStore } from './surfaceText';
 import { GROUP_LABELS, addCustomFont, allFonts, fontById, fontFiles, type FontGroup } from './fonts';
 import { useEffect, useState } from 'react';
+import { TextPresets } from './presets';
+import { TextOrientAlign } from './textAlign';
 
 // Engrave/emboss template (OpenSCAD), applied to the selected mesh passed in as /input.stl.
 const TEXT_SCAD = `
@@ -65,13 +67,20 @@ export function TextPanel() {
   const t = useTextStore();
   const surface = t.placement === 'surface';
   const [fontErr, setFontErr] = useState('');
+  // The red / green preview only shows while this tool is open: a collapsed panel stays mounted, and it
+  // must not draw its sample text ("V1") on whatever object is selected.
+  const open = useAppStore((s) => s.panelOpen['Add text'] ?? false);
   useEffect(() => {
-    useTextStore.getState().set({ previewOn: true });
+    useTextStore.getState().set({ previewOn: open });
+    if (!open) {
+      useTextStore.getState().set({ hover: null });
+      if (useAppStore.getState().activeTool === 'surfacetext') useAppStore.getState().setActiveTool(null);
+    }
     return () => {
       useTextStore.getState().set({ previewOn: false, hover: null });
       if (useAppStore.getState().activeTool === 'surfacetext') useAppStore.getState().setActiveTool(null);
     };
-  }, []);
+  }, [open]);
   const anchorObj = useSceneStore((s) => (t.anchor ? s.objects.find((o) => o.id === t.anchor!.objectId) : undefined));
   if (!surface && !target)
     return (
@@ -142,9 +151,9 @@ export function TextPanel() {
         </>
       ) : (
         <>
-          <input aria-label="Text" dir="auto" value={t.text} onChange={(e) => t.set({ text: e.target.value })} className="w-full rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px] outline-none focus:border-accent-hi" />
+          <input aria-label="Text" dir="auto" value={t.text} onChange={(e) => t.set({ text: e.target.value })} className="w-full rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px] outline-none focus:border-accent-hi" />
           <FieldRow label="Font" htmlFor="tx-font">
-            <select id="tx-font" value={t.font} onChange={(e) => t.set({ font: e.target.value })} className="min-w-0 rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+            <select id="tx-font" value={t.font} onChange={(e) => t.set({ font: e.target.value })} className="min-w-0 rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
               {(['builtin', 'arabic', 'sans', 'serif', 'tech', 'script', 'custom'] as FontGroup[]).map((g) => {
                 const list = allFonts().filter((f) => f.group === g);
                 return list.length ? <optgroup key={g} label={GROUP_LABELS[g]}>{list.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</optgroup> : null;
@@ -171,9 +180,19 @@ export function TextPanel() {
         </FieldRow>
       )}
       <FieldRow label="Rotation" htmlFor="tx-rot"><NumberInput id="tx-rot" value={t.rotation} min={-360} max={360} suffix="°" onCommit={(rotation) => t.set({ rotation })} /></FieldRow>
+      <TextOrientAlign />
+      <FieldRow label="Style">
+        <Segmented label="Text style" value={t.outline > 0 ? 'outline' : 'filled'} onChange={(v) => t.set({ outline: v === 'outline' ? Math.max(0.4, Math.round(t.size * 0.08 * 10) / 10) : 0 })} options={[{ value: 'filled', label: 'Filled' }, { value: 'outline', label: 'Outline' }]} />
+      </FieldRow>
+      {t.outline > 0 && (
+        <FieldRow label="Outline width" htmlFor="tx-outline"><NumberInput id="tx-outline" value={t.outline} min={0.1} max={20} suffix="mm" onCommit={(outline) => t.set({ outline })} /></FieldRow>
+      )}
+      <FieldRow label="Curve (arc radius)" htmlFor="tx-arc" hint="0 = straight. Positive bends like a rainbow, negative like a smile.">
+        <NumberInput id="tx-arc" value={t.arc} min={-10000} max={10000} suffix="mm" onCommit={(arc) => t.set({ arc: arc !== 0 && Math.abs(arc) < 1 ? Math.sign(arc) : arc })} />
+      </FieldRow>
       {surface && (
         <FieldRow label="Colour" htmlFor="tx-color" hint="Text colour (a separate filament when printing)">
-          <select id="tx-color" value={t.color} onChange={(e) => t.set({ color: +e.target.value })} className="rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+          <select id="tx-color" value={t.color} onChange={(e) => t.set({ color: +e.target.value })} className="rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
             <option value={-1}>Object colour</option>
             {palette.map((c, i) => <option key={i} value={i}>{`Colour ${i + 1} ${c}`}</option>)}
           </select>
@@ -199,10 +218,11 @@ export function TextPanel() {
           {t.mode === 'engrave' ? 'Engrave' : 'Emboss'} {t.source === 'svg' ? 'SVG' : t.source === 'image' ? 'picture' : 'text'} here
         </Button>
       ) : (
-        <Button variant="primary" className="w-full" data-testid="text-apply" disabled={!!busy || !target || (t.source === 'text' ? !t.text.trim() : t.source === 'svg' ? !t.svg : !t.image)} onClick={() => t.source !== 'text' ? void applyShapeOnTop(target!) : void addText({ text: t.text, font: t.font, size: t.size, mode: t.mode, depth: t.depth, dx: t.dx, dy: t.dy, rotation: t.rotation })}>
+        <Button variant="primary" className="w-full" data-testid="text-apply" disabled={!!busy || !target || (t.source === 'text' ? !t.text.trim() : t.source === 'svg' ? !t.svg : !t.image)} onClick={() => t.source !== 'text' || t.outline > 0 || t.arc ? void applyShapeOnTop(target!) : void addText({ text: t.text, font: t.font, size: t.size, mode: t.mode, depth: t.depth, dx: t.dx, dy: t.dy, rotation: t.rotation })}>
           {t.mode === 'engrave' ? 'Engrave' : 'Emboss'} {t.source === 'svg' ? 'SVG' : t.source === 'image' ? 'picture' : 'text'}
         </Button>
       )}
+      <TextPresets />
       <p className="m-0 text-[12px] text-muted">The coloured preview in the viewport shows exactly where and how big the text will be ({t.mode === 'engrave' ? 'red = cut away' : 'green = added'}).</p>
     </div>
   );

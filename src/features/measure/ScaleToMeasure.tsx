@@ -171,7 +171,7 @@ export function ScaleToMeasure({ idPrefix = 'ms' }: { idPrefix?: string } = {}) 
       <b className="text-[12px] uppercase tracking-[0.5px] text-muted">Scale to a new size</b>
       {options.length > 1 && (
         <FieldRow label="Value" htmlFor={`${idPrefix}-val`}>
-          <select id={`${idPrefix}-val`} value={m.key} onChange={(e) => setKey(e.target.value)} className="min-w-0 rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+          <select id={`${idPrefix}-val`} value={m.key} onChange={(e) => setKey(e.target.value)} className="min-w-0 rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
             {options.map((o) => <option key={o.key} value={o.key}>{`${o.label}: ${formatLength(o.value, unit)}`}</option>)}
           </select>
         </FieldRow>
@@ -189,7 +189,7 @@ export function ScaleToMeasure({ idPrefix = 'ms' }: { idPrefix?: string } = {}) 
       )}
       {ids.length > 1 && (
         <FieldRow label="Object to scale" htmlFor={`${idPrefix}-obj`}>
-          <select id={`${idPrefix}-obj`} value={objectId} onChange={(e) => setWho(e.target.value)} className="min-w-0 rounded-[7px] border border-line bg-surface-2 px-2 py-1 text-[13px]">
+          <select id={`${idPrefix}-obj`} value={objectId} onChange={(e) => setWho(e.target.value)} className="min-w-0 rounded-ui-sm border border-line bg-surface-2 px-2 py-1 text-[13px]">
             {ids.map((id) => <option key={id} value={id}>{name(id)}</option>)}
           </select>
         </FieldRow>

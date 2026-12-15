@@ -18,6 +18,11 @@ export type StepQuality = keyof typeof STEP_QUALITY;
 let worker: Worker | null = null;
 let seq = 0;
 
+/** STEP/IGES/BREP → triangle-mesh parts (for callers that want the raw mesh, e.g. CAD import). */
+export function cadFileToMeshes(format: 'step' | 'iges' | 'brep', data: ArrayBuffer, quality: StepQuality = 'normal'): Promise<StepPart[]> {
+  return readCad(format, data, quality);
+}
+
 function readCad(format: 'step' | 'iges' | 'brep', data: ArrayBuffer, quality: StepQuality): Promise<StepPart[]> {
   worker ??= new Worker(new URL('./step.worker.ts', import.meta.url), { type: 'module', name: 'opencascade' });
   const w = worker;

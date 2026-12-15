@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type Rea
 import * as Switch from '@radix-ui/react-switch';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import * as Tooltip from '@radix-ui/react-tooltip';
+import { Ico } from './Ico';
+import { hasGlyph, iconForLabel, textOf } from './buttonIcons';
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
 
@@ -54,21 +56,27 @@ export function ToolButton({ label, active, showLabel, children, className, ...r
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'default' | 'primary' | 'ghost';
+  /** Ico name drawn before the label; picked from the label's verb when left out, `false` for none. */
+  icon?: string | false;
 }
 
-export function Button({ variant = 'default', className, ...rest }: ButtonProps) {
+export function Button({ variant = 'default', className, icon, children, ...rest }: ButtonProps) {
+  const glyph = icon === false ? '' : icon || (hasGlyph(children) ? '' : iconForLabel(textOf(children)));
   return (
     <button
       type="button"
       className={cx(
-        'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[7px] border px-3.5 text-[13px] font-bold transition-colors disabled:opacity-45',
+        'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-ui-sm border px-3.5 text-[13px] font-bold transition-colors disabled:opacity-45',
         variant === 'primary' && 'border-accent bg-accent text-white hover:bg-accent-hi',
         variant === 'default' && 'border-line-strong bg-surface-2 hover:bg-surface-3',
         variant === 'ghost' && 'border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-ink',
         className,
       )}
       {...rest}
-    />
+    >
+      {glyph && <Ico name={glyph} size={16} className="shrink-0 opacity-90" />}
+      {children}
+    </button>
   );
 }
 
@@ -81,11 +89,14 @@ export function ToolGroup({ label, children }: { label: string; children: ReactN
   );
 }
 
-export function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+export function Section({ title, children, action, icon }: { title: string; children: ReactNode; action?: ReactNode; icon?: string }) {
   return (
     <section className="border-b border-line px-4 py-3.5">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="m-0 text-xs font-bold uppercase tracking-[0.8px] text-muted">{title}</h3>
+        <h3 className="m-0 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.8px] text-muted">
+          {icon && <Ico name={icon} size={15} className="text-accent-hi" />}
+          {title}
+        </h3>
         {action}
       </div>
       {children}
@@ -93,28 +104,30 @@ export function Section({ title, children, action }: { title: string; children: 
   );
 }
 
-export function FieldRow({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: string; children: ReactNode }) {
+/** A label (+ hint) with its control(s). `stacked` puts the controls on their own full-width row below the label. */
+export function FieldRow({ label, htmlFor, hint, children, stacked }: { label: string; htmlFor?: string; hint?: string; children: ReactNode; stacked?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-1.5">
-      <div className="min-w-0">
+    <div className={stacked ? 'flex flex-col gap-1.5 py-1.5' : 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5'}>
+      <div className={stacked ? 'min-w-0' : 'min-w-[8rem] flex-1'}>
         <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-ink">
           {label}
         </label>
         {hint && <p className="m-0 text-xs leading-snug text-muted">{hint}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+      <div className={stacked ? 'grid grid-cols-3 gap-2' : 'flex shrink-0 items-center gap-2'}>{children}</div>
     </div>
   );
 }
 
-export function SwitchInput({ id, checked, onChange, label }: { id?: string; checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+export function SwitchInput({ id, checked, onChange, label, disabled }: { id?: string; checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
     <Switch.Root
       id={id}
       checked={checked}
       onCheckedChange={onChange}
       aria-label={label}
-      className="relative h-5 w-9 shrink-0 rounded-full border border-line-strong bg-surface-3 transition-colors data-[state=checked]:border-accent data-[state=checked]:bg-accent"
+      disabled={disabled}
+      className="relative h-5 w-9 shrink-0 rounded-full border border-line-strong bg-surface-3 transition-colors data-[state=checked]:border-accent data-[state=checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
     >
       <Switch.Thumb className="block h-4 w-4 translate-x-0.5 rounded-full bg-ink transition-transform data-[state=checked]:translate-x-[17px]" />
     </Switch.Root>
@@ -124,6 +137,8 @@ export function SwitchInput({ id, checked, onChange, label }: { id?: string; che
 interface Option<T extends string> {
   value: T;
   label: string;
+  /** Ico name drawn before the label. */
+  icon?: string;
 }
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Option<T>[]; onChange: (v: T) => void; label: string }) {
@@ -140,8 +155,9 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
         <ToggleGroup.Item
           key={o.value}
           value={o.value}
-          className="rounded-md px-2.5 py-1 text-xs font-bold text-muted hover:text-ink data-[state=on]:bg-accent data-[state=on]:text-white"
+          className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-bold text-muted hover:text-ink data-[state=on]:bg-accent data-[state=on]:text-white"
         >
+          {o.icon && <Ico name={o.icon} size={14} className="shrink-0" />}
           {o.label}
         </ToggleGroup.Item>
       ))}
@@ -226,8 +242,8 @@ export function NumberInput({
           }
         }}
         className={cx(
-          compact ? 'w-full min-w-0 rounded-md border bg-surface-2 px-1.5 py-0.5 text-right font-mono text-[12px] outline-none' : 'w-24 rounded-[7px] border bg-surface-2 px-2 py-1 text-right font-mono text-[13px] outline-none',
-          'focus:border-accent-hi focus:shadow-[0_0_0_3px_rgba(128,81,159,0.25)]',
+          compact ? 'w-full min-w-0 rounded-md border bg-surface-2 px-1.5 py-0.5 text-right font-mono text-[12px] outline-none' : 'w-24 rounded-ui-sm border bg-surface-2 px-2 py-1 text-right font-mono text-[13px] outline-none',
+          'focus:border-accent-hi focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_25%,transparent)]',
           invalid ? 'border-err' : 'border-line',
         )}
       />

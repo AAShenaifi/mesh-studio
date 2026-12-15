@@ -8,11 +8,17 @@ import type { SceneObject } from '../../scene/types';
 import { viewportHandlers } from '../../viewport/SceneObjects';
 import { floodFill, originalTriangle, trianglesInSphere, writeTriangleColors } from './meshQuery';
 import { usePaintStore } from './paintStore';
+import { refineStroke } from './strokeRefine';
+import { makeGeometry, writeColors } from '../../scene/geometry';
 
 interface Stroke {
   id: string;
   colors: Uint16Array;
   changed: boolean;
+  /** Colours before the stroke, brush centres (local) and local radius, for per-stroke subdivision. */
+  start: Uint16Array;
+  centers: number[];
+  radius: number;
 }
 
 /** Applies the active brush/bucket at a hit on `o`; returns true if anything changed. */
@@ -28,12 +34,37 @@ function paintAt(o: SceneObject, mesh: Mesh, stroke: Stroke, worldPoint: Vector3
     const s = mesh.scale;
     const scale = (Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.z)) / 3 || 1;
     tris = trianglesInSphere(o.geometry, local, radius / scale);
+    stroke.centers.push(local.x, local.y, local.z);
+    stroke.radius = radius / scale;
   }
   const todo = tris.filter((t) => stroke.colors[t] !== color);
   if (!todo.length) return false;
   for (const t of todo) stroke.colors[t] = color;
   writeTriangleColors(o.geometry, todo, hex);
   return true;
+}
+
+/** Ends a brush stroke with per-stroke subdivision: returns true when the object was updated. */
+function refineFinished(stroke: Stroke): boolean {
+  const s = useSceneStore.getState();
+  const o = s.objects.find((x) => x.id === stroke.id);
+  if (!o) return false;
+  const color = usePaintStore.getState().color;
+  const edge = Math.max(stroke.radius / 4, 0.05);
+  const res = refineStroke(o.geometry.getAttribute('position').array as Float32Array, stroke.start, { centers: stroke.centers, radius: stroke.radius }, color, edge);
+  if (!res) {
+    // nothing changed at all: put the original colours back
+    writeAll(o, stroke.start);
+    return true;
+  }
+  const geometry = makeGeometry(res.positions, res.colors, s.palette);
+  s.updateObject(res.split ? 'Paint stroke (fine edges)' : 'Paint stroke', o.id, { geometry, faceColors: res.colors });
+  useSceneStore.setState((x) => ({ paintVersion: x.paintVersion + 1 }));
+  return true;
+}
+
+function writeAll(o: SceneObject, colors: Uint16Array) {
+  writeColors(o.geometry, colors, useSceneStore.getState().palette);
 }
 
 /** Viewport side of the paint tool: strokes, bucket fills and the brush cursor. */
@@ -59,6 +90,10 @@ export function PaintTool() {
     if (!active) return;
     let stroke: Stroke | null = null;
     const finish = () => {
+      if (stroke && usePaintStore.getState().fine && usePaintStore.getState().tool === 'brush' && stroke.centers.length && refineFinished(stroke)) {
+        stroke = null;
+        return;
+      }
       if (stroke?.changed) {
         useSceneStore.getState().updateObject(usePaintStore.getState().tool === 'bucket' ? 'Bucket fill' : 'Paint stroke', stroke.id, { faceColors: stroke.colors });
         useSceneStore.setState((s) => ({ paintVersion: s.paintVersion + 1 }));
@@ -79,7 +114,7 @@ export function PaintTool() {
       const mesh = e.object as Mesh;
       if (kind === 'move') showCursor(e);
       if (kind === 'down' && e.button === 0) {
-        stroke = { id: o.id, colors: o.faceColors.slice(), changed: false };
+        stroke = { id: o.id, colors: o.faceColors.slice(), changed: false, start: o.faceColors.slice(), centers: [], radius: 0 };
         stroke.changed = paintAt(o, mesh, stroke, e.point, e.faceIndex ?? undefined);
         if (usePaintStore.getState().tool === 'bucket') finish();
         invalidate();

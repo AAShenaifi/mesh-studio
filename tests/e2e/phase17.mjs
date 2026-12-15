@@ -109,6 +109,8 @@ await page.reload();
 await page.waitForSelector('[data-testid=viewport] canvas');
 ok((await page.evaluate(() => window.__meshStudio.settings.getState().snapMove)) === 2.5, 'snap settings persist');
 await page.evaluate(() => window.__meshStudio.settings.getState().reset());
+// the reload brought the autosaved scene back; start this part from an empty scene
+await reset(page);
 
 // ---------- measure snapping switches + face to face ----------
 await prim('box', [30, 20, 10]);

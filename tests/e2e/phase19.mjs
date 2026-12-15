@@ -11,6 +11,7 @@ const waitGhost = (timeout = 60000) => page.waitForFunction(() => window.__meshS
 
 await pick(page, ['box.stl']);
 await page.getByRole('tab', { name: 'Edit' }).click();
+await page.evaluate(() => window.__meshStudio.app.getState().setPanelOpen('Add text', true));
 const box = await objectBox(page, 0);
 await waitGhost(120000);
 let g = await ghost();

@@ -1,1 +1,16 @@
-node_modules
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+w50-config.json
+w50-remote.json
+
+release/
+__pycache__/
+tests/engine/.out/
+
+# AI designer keys and SolidWorks output when server.py runs from the source folder
+ai-keys.json
+ai-keys.json.tmp
+solidworks-workspace/

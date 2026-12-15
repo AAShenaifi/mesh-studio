@@ -19,7 +19,7 @@ function dispose(root: Object3D) {
   });
 }
 
-async function toObject(file: File, root: Object3D, existing: SceneObject[], up: 'setting' | 'y' | 'z'): Promise<SceneObject[]> {
+export async function toObject(file: File, root: Object3D, existing: SceneObject[], up: 'setting' | 'y' | 'z'): Promise<SceneObject[]> {
   try {
     const palette = [...useSceneStore.getState().palette];
     const { positions, faceColors } = flattenObject(root, palette, true);
@@ -34,6 +34,9 @@ async function toObject(file: File, root: Object3D, existing: SceneObject[], up:
 }
 
 export async function loadPly(file: File, existing: SceneObject[]): Promise<SceneObject[]> {
+  // a scan with points only goes to the scan window
+  const head = new TextDecoder().decode(await file.slice(0, 4096).arrayBuffer());
+  if (!/element\s+face\s+[1-9]/.test(head)) { const { addScan } = await import('../pointcloud'); const { readCloud } = await import('../pointcloud/cloud'); addScan(file.name, await readCloud(file)); return []; }
   let geometry;
   try {
     geometry = new PLYLoader().parse(await file.arrayBuffer());

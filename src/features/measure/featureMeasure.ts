@@ -222,6 +222,14 @@ export function snapPoint(o: SceneObject, tri: number, point: Vector3, limit: nu
 /** Circle centre as a point feature. */
 export const centreOf = (c: WorldFeature & { type: 'circle' }): WorldFeature => ({ objectId: c.objectId, type: 'point', p: c.center, snap: 'centre' });
 
+/** A single representative world point for any picked feature (used to position a tool precisely). */
+export function featurePoint(f: WorldFeature): V3 {
+  if (f.type === 'point') return f.p;
+  if (f.type === 'circle') return f.center;
+  if (f.type === 'edge') return f.center ?? [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2, (f.a[2] + f.b[2]) / 2];
+  return f.origin;
+}
+
 // ---------------------------------------------------------------- measurement maths
 
 const v = (a: V3) => new Vector3(...a);

@@ -10,3 +10,5 @@ registerPanel({ tab: 'edit', title: 'Pattern / copies', order: 13, Component: Pa
 registerOverlay(PatternPreview);
 import { PlaceOnTool } from './placeOn';
 registerOverlay(PlaceOnTool);
+import { startAutoArrange } from './footprint';
+startAutoArrange();
