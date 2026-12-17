@@ -19,6 +19,10 @@ export interface NamedView {
 export interface CadRenderSettings {
   /** Appearance per body index (library id + tweaks). */
   bodies: Record<string, { appearance?: string; over?: AppearanceOverride }>;
+  /** Layer lines like an FDM print on every body (see printedLayers.ts). */
+  printed: boolean;
+  /** Layer height of the printed look, mm. */
+  layerHeight: number;
   env: EnvPreset;
   /** Environment brightness (×). */
   brightness: number;
@@ -56,6 +60,8 @@ export interface CadRenderSettings {
 
 export const RENDER_DEFAULTS: CadRenderSettings = {
   bodies: {},
+  printed: false,
+  layerHeight: 0.2,
   env: 'studio-soft',
   brightness: 1,
   rotation: 0,

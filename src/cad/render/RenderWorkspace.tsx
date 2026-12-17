@@ -105,7 +105,7 @@ function Content() {
   const camera = useThree((s) => s.camera) as PhysicalCamera;
   const r = renderOf(doc);
   // geometry and materials: rebuilt when the bodies, appearances or ground/light change
-  const contentKey = JSON.stringify([r.bodies, r.ground, r.groundColor, r.groundRoughness, r.keyLight, r.keyIntensity, r.keyAzimuth, r.keyElevation, doc.material, doc.color, inCanvas ? [] : sel]);
+  const contentKey = JSON.stringify([r.bodies, r.printed, r.layerHeight, r.ground, r.groundColor, r.groundRoughness, r.keyLight, r.keyIntensity, r.keyAzimuth, r.keyElevation, doc.material, doc.color, inCanvas ? [] : sel]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const content = useMemo(() => buildContent(bodies, doc, { shadows: true, highlight: inCanvas ? [] : sel }), [bodies, contentKey]);
   useEffect(() => () => content.dispose(), [content]);
@@ -440,6 +440,13 @@ function ScenePanel() {
         </select>
         {r.background === 'color' && <input type="color" value={r.bgColor} onChange={(e) => set({ bgColor: e.target.value })} className="h-6 w-10 rounded border border-line bg-transparent" />}
       </Row>
+      <H>Printed look</H>
+      <Check testid="render-printed" checked={r.printed} onChange={(printed) => set({ printed })} label="Layer lines like a 3D print" />
+      {r.printed && (
+        <Row label="Layer height" hint="The layer height you print at. Lines start at the bottom of the part.">
+          <Slider testid="render-layer-height" value={r.layerHeight} min={0.04} max={0.6} step={0.01} onChange={(layerHeight) => set({ layerHeight })} fmt={(v) => `${v.toFixed(2)} mm`} />
+        </Row>
+      )}
       <H>Ground</H>
       <Check testid="render-ground" checked={r.ground} onChange={(ground) => set({ ground })} label="Ground plane (shadows and reflections)" />
       {r.ground && (

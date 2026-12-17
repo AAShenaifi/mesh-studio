@@ -8,6 +8,7 @@ import {
 import { ProceduralEquirectTexture } from 'three-gpu-pathtracer';
 import type { BodyMesh, CadDoc } from '../types';
 import { resolveAppearance, type Appearance } from './appearances';
+import { addLayerAttributes, layerTextures } from './printedLayers';
 import { renderOf, type CadRenderSettings, type EnvPreset } from './store';
 
 /** HDR environments loaded this session, by file name (not saved in the part file). */
@@ -147,7 +148,15 @@ export function buildContent(bodies: BodyMesh[], doc: CadDoc, opts: { shadows: b
     const a = resolveAppearance(r.bodies[i]?.appearance, r.bodies[i]?.over, doc.material, doc.color);
     const mat = materialOf(a);
     if (opts.highlight?.includes(i) && !a.emissiveStrength) { mat.emissive = new Color('#3d8bff'); mat.emissiveIntensity = 0.18; }
-    const m = new Mesh(bodyGeometry(b), mat);
+    const geo = bodyGeometry(b);
+    if (r.printed) {
+      // layer lines measured from the print bed (the lowest body), like the Model tab's printed look
+      addLayerAttributes(geo, floor, r.layerHeight);
+      const t = layerTextures();
+      mat.normalMap = t.normal;
+      if (!mat.map) mat.map = t.colour;
+    }
+    const m = new Mesh(geo, mat);
     m.castShadow = opts.shadows;
     m.receiveShadow = opts.shadows;
     m.userData.cadBody = i;
