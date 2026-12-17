@@ -34,6 +34,9 @@ interface AppState {
   /** Show feature edges (sharper than 25°) on every object. */
   showEdges: boolean;
   toggleEdges: () => void;
+  /** Printed look: objects shaded like an FDM print (layer lines, matte plastic). Display only, off by default. */
+  printedLook: boolean;
+  togglePrintedLook: () => void;
   /** Overhang shading: faces within `angle`° of horizontal facing down are tinted (Bambu's support threshold angle). */
   overhang: { show: boolean; angle: number };
   /** Exploded view: 0 = assembled; >0 spreads objects away from the scene centre (display only). */
@@ -69,6 +72,8 @@ export const useAppStore = create<AppState>()((set) => ({
   panelOpen: {},
   showEdges: false,
   toggleEdges: () => set((s) => ({ showEdges: !s.showEdges })),
+  printedLook: false,
+  togglePrintedLook: () => set((s) => ({ printedLook: !s.printedLook })),
   overhang: { show: false, angle: 30 },
   explode: 0,
   setExplode: (explode) => set({ explode }),

@@ -42,6 +42,7 @@ function Dropzone() {
   const parsing = useGWork((s) => s.parsing);
   const error = useGWork((s) => s.error);
   const inputRef = useRef<HTMLInputElement>(null);
+  const sliced = useSlicerStore((s) => s.result?.gcode ?? null);
   return (
     <div
       className={`flex flex-1 flex-col items-center justify-center gap-2 rounded-ui border-2 border-dashed p-6 text-center text-[13px] ${over ? 'border-accent bg-accent/10' : 'border-line text-faint'}`}
@@ -56,7 +57,10 @@ function Dropzone() {
     >
       <Ico name="folder" size={28} />
       <p className="m-0">Drop a .gcode / .gco / .nc / .g / .bgcode file here, or</p>
-      <Button onClick={() => inputRef.current?.click()}>Choose a file…</Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        {sliced && <Button variant="primary" data-testid="gview-open-slice" onClick={() => void useGWork.getState().load('Current slice.gcode', sliced, 'slice')}>Open the current slice</Button>}
+        <Button onClick={() => inputRef.current?.click()}>Choose a file…</Button>
+      </div>
       <input ref={inputRef} type="file" accept=".gcode,.gco,.nc,.g,.bgcode,.mpf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void openFile(f); e.target.value = ''; }} data-testid="gview-file-input" />
       {parsing !== null && <p className="m-0 font-mono text-[12px]">Parsing {name}… {Math.round(parsing * 100)}%</p>}
       {error && <p className="m-0 text-err">{error}</p>}

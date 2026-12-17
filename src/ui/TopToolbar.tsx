@@ -91,6 +91,9 @@ export function TopToolbar() {
   const mode = useSceneStore((s) => s.gizmoMode);
   const scene = useSceneStore.getState;
   const showEdges = useAppStore((s) => s.showEdges);
+  const printedLook = useAppStore((s) => s.printedLook);
+  const togglePrintedLook = useAppStore((s) => s.togglePrintedLook);
+  const printLayer = useSettingsStore((s) => s.printLayerHeight);
   const toggleEdges = useAppStore((s) => s.toggleEdges);
   const measuring = useAppStore((s) => s.activeTool === 'measure');
   const setActiveTool = useAppStore((s) => s.setActiveTool);
@@ -235,6 +238,9 @@ export function TopToolbar() {
           </ToolButton>
           <ToolButton label="Edges (K)" active={showEdges} onClick={toggleEdges}>
             <Ico name="wireoverlay" size={18} />
+          </ToolButton>
+          <ToolButton label={`Printed look: layer lines (${printLayer.toFixed(2)} mm, change in Settings), matte plastic (B)`} active={printedLook} onClick={togglePrintedLook} data-testid="printed-look">
+            <Ico name="printedlook" size={18} />
           </ToolButton>
           <ToolButton label="Measure two points (M)" active={measuring} onClick={() => setActiveTool(measuring ? null : 'measure')} disabled={!hasObjects}>
             <Ico name="ruler" size={18} />

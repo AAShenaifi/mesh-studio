@@ -416,6 +416,12 @@ export function SetupWizard() {
                       </div>
                     );
                   })}
+                  {filteredPrinters.length === 0 && (
+                    <p className="col-span-2 m-0 rounded-lg border border-dashed border-line px-3 py-4 text-center text-[12px] text-muted max-sm:col-span-1" data-testid="wizard-no-printers">
+                      No printers match{printerQuery.trim() ? ` “${printerQuery.trim()}”` : ''}{brandFilter !== 'All' ? ` in ${brandFilter}` : ''}.{' '}
+                      <button type="button" className="font-bold text-accent-soft underline" onClick={() => { setPrinterQuery(''); setBrandFilter('All'); }}>Show all printers</button>
+                    </p>
+                  )}
                 </div>
 
                 {/* Primary Printer Nozzle & Plate */}
@@ -526,6 +532,12 @@ export function SetupWizard() {
                       </div>
                     );
                   })}
+                  {filteredMaterials.length === 0 && (
+                    <p className="col-span-2 m-0 rounded-lg border border-dashed border-line px-3 py-4 text-center text-[12px] text-muted max-sm:col-span-1" data-testid="wizard-no-filaments">
+                      No filaments match{matQuery.trim() ? ` “${matQuery.trim()}”` : ''}{matTypeFilter !== 'All' ? ` in ${matTypeFilter}` : ''}.{' '}
+                      <button type="button" className="font-bold text-accent-soft underline" onClick={() => { setMatQuery(''); setMatTypeFilter('All'); }}>Show all filaments</button>
+                    </p>
+                  )}
                 </div>
               </div>
             )}

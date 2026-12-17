@@ -332,7 +332,7 @@ function BackupPanel() {
           {b.error && <p className="m-0 text-[12px] text-err">{b.error}</p>}
         </>
       ) : (
-        <p className="m-0 text-xs text-muted">Writing to a folder needs Chrome or Edge on a computer. Use “Download whole workspace” here.</p>
+        <p className="m-0 text-xs text-muted">This browser does not let websites write to a folder on your computer (desktop Chrome and Edge do). Use “Download whole workspace” here.</p>
       )}
 
       {!IS_WEB && <>
@@ -381,9 +381,22 @@ export function CloudDrawer() {
   useEffect(() => {
     if (draft) set({ open: true, tab: 'comments' });
   }, [draft, set]);
+  // Escape closes the drawer, like the app's other panels. It stays open while a dialog is on top
+  // or while you type in one of its fields (Escape there must not throw away a half-written comment).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      set({ open: false });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, set]);
   if (!open) return null;
   return (
-    <aside aria-label="Cloud" data-testid="cloud-drawer" className="fixed bottom-0 right-0 top-[54px] z-30 flex w-[min(390px,100vw)] flex-col border-l border-line-strong bg-surface shadow-2xl">
+    <aside aria-label={IS_WEB ? 'Project history' : 'Cloud'} data-testid="cloud-drawer" className="fixed bottom-0 right-0 top-[54px] z-30 flex w-[min(390px,100vw)] flex-col border-l border-line-strong bg-surface shadow-2xl">
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
         <Ico name="cloud" size={18} />
         <div role="tablist" aria-label="Cloud sections" className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
@@ -402,7 +415,7 @@ export function CloudDrawer() {
             </button>
           ))}
         </div>
-        <button type="button" aria-label="Close the cloud panel" onClick={() => set({ open: false })} className="rounded-md p-1 text-muted hover:bg-surface-3 hover:text-ink">✕</button>
+        <button type="button" aria-label={IS_WEB ? 'Close project history' : 'Close the cloud panel'} title="Close (Esc)" onClick={() => set({ open: false })} className="rounded-md p-1 text-muted hover:bg-surface-3 hover:text-ink">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
         {tab === 'live' && !IS_WEB && <LivePanel />}

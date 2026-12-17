@@ -218,6 +218,7 @@ const ICONS: Record<string, ReactNode> = {
   resize: (<><rect {...T} x="8" y="8" width="8" height="8" rx="1" /><rect x="8" y="8" width="8" height="8" rx="1" strokeDasharray="2 2" /><path d="M4 9V4h5M4 4l4 4M20 15v5h-5M20 20l-4-4" /></>),
   history: (<><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8" /><path d="M4 3.8v4.5h4.5" /><path d="M12 7.5V12l3 2" /></>),
   share: (<><circle {...T} cx="18" cy="5.5" r="2.5" /><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></>),
+  printedlook: (<><path {...T} d="M5 5.5h14v14H5Z" /><path d="M5 5.5h14v14H5Z" /><path d="M5 9h14M5 12.5h14M5 16h14" opacity={0.6} /></>),
   layers: (<><path {...T} d="M12 3.5 21 8l-9 4.5L3 8Z" /><path d="M12 3.5 21 8l-9 4.5L3 8Z" /><path d="m3 12 9 4.5 9-4.5M3 16l9 4.5 9-4.5" /></>),
   support: (<><rect {...T} x="4" y="4" width="16" height="6" rx="1.5" /><rect x="4" y="4" width="16" height="6" rx="1.5" /><path d="M7 10v10M12 10v10M17 10v10M3.5 20.5h17" opacity={0.75} /></>),
   arrange: (<><rect {...T} x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect {...T} x="13.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>),

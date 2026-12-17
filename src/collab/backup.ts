@@ -307,7 +307,7 @@ export async function setBackupFolder(h: DirHandle | null) {
 export async function chooseBackupFolder() {
   const pick = (window as unknown as { showDirectoryPicker?: (o: unknown) => Promise<DirHandle> }).showDirectoryPicker;
   if (!pick) {
-    useAppStore.getState().setNotice('This browser cannot write to a folder (needs Chrome or Edge). Use “Download whole workspace” instead.');
+    useAppStore.getState().setNotice('This browser does not let websites write to a folder on your computer (desktop Chrome and Edge do). Use “Download whole workspace” instead.');
     return;
   }
   try {

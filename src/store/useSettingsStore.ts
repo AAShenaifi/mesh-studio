@@ -43,6 +43,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     stepPerPart: bool(s.stepPerPart, d.stepPerPart),
     lockLayout: bool(s.lockLayout, d.lockLayout),
     embedProjectPicture: bool(s.embedProjectPicture, d.embedProjectPicture),
+    printLayerHeight: num(s.printLayerHeight, d.printLayerHeight, LIMITS.printLayerHeight),
   };
 }
 

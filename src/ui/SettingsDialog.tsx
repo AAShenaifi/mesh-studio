@@ -32,6 +32,7 @@ export function SettingsDialog() {
   const setDialog = useAppStore((s) => s.setDialog);
   const setOpen = (o: boolean) => setDialog(o ? 'settings' : null);
   const s = useSettingsStore();
+  const printedLook = useAppStore((st) => st.printedLook);
   const { update, units } = s;
   const [startup, setStartup] = useState<{ supported: boolean; enabled: boolean; busy?: boolean; error?: string }>({ supported: false, enabled: false });
   const [scMsg, setScMsg] = useState<string | null>(null);
@@ -244,6 +245,12 @@ export function SettingsDialog() {
             <Group title="Viewport">
               <FieldRow label="Background" htmlFor="set-bg">
                 <ColorInput id="set-bg" value={s.backgroundColor} onChange={(v) => update({ backgroundColor: v })} />
+              </FieldRow>
+              <FieldRow label="Printed look" htmlFor="set-printed" hint="Model view: layer lines and matte plastic, like an FDM print (B)">
+                <SwitchInput id="set-printed" checked={printedLook} onChange={() => useAppStore.getState().togglePrintedLook()} />
+              </FieldRow>
+              <FieldRow label="Layer height" htmlFor="set-print-layer" hint="Of the printed look's lines">
+                <NumberInput id="set-print-layer" label="Layer height" value={s.printLayerHeight} min={0.04} max={1} suffix="mm" onCommit={(v) => update({ printLayerHeight: v })} compact />
               </FieldRow>
             </Group>
 

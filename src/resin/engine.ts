@@ -268,9 +268,11 @@ function layerSections(solid: Manifold, layer: number, top: number): CrossSectio
 }
 
 /** Pieces of a layer that touch nothing in the layer under them. */
-function findIslands(M: ManifoldToplevel, secs: CrossSection[], layer: number): Island[] {
+function findIslands(M: ManifoldToplevel, secs: CrossSection[], layer: number, onLayer?: (i: number, n: number) => void): Island[] {
   const out: Island[] = [];
+  let t0 = performance.now();
   for (let i = 1; i < secs.length; i++) {
+    if (onLayer && performance.now() - t0 > 250) { onLayer(i, secs.length); t0 = performance.now(); }
     const below = secs[i - 1]!;
     if (secs[i]!.isEmpty()) continue;
     for (const piece of secs[i]!.decompose()) {
@@ -334,7 +336,7 @@ export async function runResin(M: ManifoldToplevel, job: ResinJob, progress: (f:
     if (S.supports.on) {
       progress(0.15, 'Finding islands');
       const secs = layerSections(model, S.layer, bb.max[2]);
-      const isl = findIslands(M, secs, S.layer).map((i) => ({ x: i.x, y: i.y, z: (i.layer + 0.5) * S.layer }));
+      const isl = findIslands(M, secs, S.layer, (i, n) => progress(0.15 + (0.1 * i) / n, `Finding islands: layer ${i} of ${n}`)).map((i) => ({ x: i.x, y: i.y, z: (i.layer + 0.5) * S.layer }));
       secs.forEach((x) => x.delete());
       progress(0.25, 'Placing supports');
       const tips = supportPoints(soup, S.supports, isl, bb.min[2]);
@@ -351,7 +353,7 @@ export async function runResin(M: ManifoldToplevel, job: ResinJob, progress: (f:
     const top = all.boundingBox().max[2];
     const secs = layerSections(all, S.layer, top).map((x) => keep(x));
     progress(0.35, 'Checking islands');
-    const islands = findIslands(M, secs, S.layer).filter((i) => i.layer >= 1);
+    const islands = findIslands(M, secs, S.layer, (i, n) => progress(0.35, `Checking islands: layer ${i} of ${n}`)).filter((i) => i.layer >= 1);
     if (islands.length) warnings.push(`${islands.length} island${islands.length > 1 ? 's' : ''} start${islands.length > 1 ? '' : 's'} in mid air: ${islands.length > 1 ? 'they print' : 'it prints'} onto nothing and fail${islands.length > 1 ? '' : 's'}. Add supports there.`);
     const W = P.resX, rows = new Uint8Array((W + 1) * P.resY), cov = new Float32Array(W + 1);
     const images: Blob[] = [], areas = new Float32Array(secs.length);

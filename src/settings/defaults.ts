@@ -33,6 +33,8 @@ export interface Settings {
   lockLayout: boolean;
   /** Embed a viewport thumbnail in saved project versions (off = smaller files, no picture of the model is stored). */
   embedProjectPicture: boolean;
+  /** Layer height (mm) of the viewport's Printed look. */
+  printLayerHeight: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stepPerPart: true,
   lockLayout: false,
   embedProjectPicture: true,
+  printLayerHeight: 0.2,
 };
 
 export const LIMITS = {
@@ -66,4 +69,5 @@ export const LIMITS = {
   snapScale: { min: 0.1, max: 100 },
   objectSnapDistance: { min: 0.01, max: 100 },
   measureSnapPx: { min: 1, max: 50 },
+  printLayerHeight: { min: 0.04, max: 1 },
 } as const;

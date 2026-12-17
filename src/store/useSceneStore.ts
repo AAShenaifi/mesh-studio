@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Euler, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
 import { DEFAULT_PALETTE } from '../scene/palette';
+import { useAppStore } from './useAppStore';
 import { boxOf, worldBox, writeColors } from '../scene/geometry';
 import type { SceneObject, Vec3 } from '../scene/types';
 
@@ -127,6 +128,12 @@ export function droppedToGrid(o: SceneObject): SceneObject {
   return { ...o, position: [o.position[0], o.position[1], o.position[2] - box.min.z] };
 }
 
+/** Replaces a finished-action message in the status bar, so it never describes a step that was just undone. */
+function historyNotice(verb: string, label: string) {
+  const app = useAppStore.getState();
+  if (app.status.kind !== 'loading') app.setReady(label ? `${verb}: ${label}` : verb);
+}
+
 export const useSceneStore = create<SceneState>()((set, get) => ({
   objects: [],
   palette: [...DEFAULT_PALETTE],
@@ -157,6 +164,7 @@ export const useSceneStore = create<SceneState>()((set, get) => ({
     // Geometry colour attributes are shared with history records; rewrite them for the restored state.
     refreshColors(entry.snap.objects, entry.snap.palette);
     set({ ...entry.snap, past: s.past.slice(0, -1), future, paintVersion: s.paintVersion + 1 });
+    historyNotice('Undone', entry.label);
   },
   redo: () => {
     const s = get();
@@ -165,6 +173,7 @@ export const useSceneStore = create<SceneState>()((set, get) => ({
     const past = [...s.past, { label: entry.label, snap: snapshotOf(s) }];
     refreshColors(entry.snap.objects, entry.snap.palette);
     set({ ...entry.snap, past, future: s.future.slice(1), paintVersion: s.paintVersion + 1 });
+    historyNotice('Redone', entry.label);
   },
   select: (ids, mode = 'replace') => {
     const cur = get().selectedIds;

@@ -5,20 +5,22 @@ import { useSceneStore } from '../store/useSceneStore';
 import { useAppStore } from '../store/useAppStore';
 import type { SceneObject } from '../scene/types';
 import { boxOf, ensureBoundsTree, worldBox } from '../scene/geometry';
+import { PRINTED_LOOK_COLOR, PRINTED_LOOK_NORMAL, PRINTED_LOOK_PARS, PRINTED_ROUGHNESS, printedLookUniforms } from './printedLook';
 
 /** Shared overhang-shading switch: faces closer to straight down than `cos` are tinted red. */
 export const overhangUniforms = { uOverhangCos: { value: 2 } };
 
-/** Adds overhang tinting to a standard material (world normal from screen derivatives, so it follows any transform). */
+/** Adds overhang tinting and the printed look to a standard material (world normal from screen derivatives, so it follows any transform). */
 function withOverhangShading(material: MeshStandardMaterial, minZ: { value: number }) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOverhangCos = overhangUniforms.uOverhangCos;
     shader.uniforms.uMinZ = minZ;
+    Object.assign(shader.uniforms, printedLookUniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vOhWorld;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvOhWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOhWorld;\nuniform float uOverhangCos;\nuniform float uMinZ;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vOhWorld;\nuniform float uOverhangCos;\nuniform float uMinZ;\n${PRINTED_LOOK_PARS}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -27,8 +29,10 @@ function withOverhangShading(material: MeshStandardMaterial, minZ: { value: numb
           vec3 ohN = normalize(cross(dFdx(vOhWorld), dFdy(vOhWorld)));
           if (!gl_FrontFacing) ohN = -ohN;
           if (ohN.z < -uOverhangCos && vOhWorld.z > uMinZ + 0.15) ohFlag = 1.0;
-        }`,
+        }
+        ${PRINTED_LOOK_COLOR}`,
       )
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PRINTED_LOOK_NORMAL}`)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.92, 0.16, 0.12), 0.7 * ohFlag);');
   };
 }
@@ -87,9 +91,16 @@ const ObjectMesh = memo(function ObjectMesh({ object, selected, interactive, edg
   }, [minZ, negative]);
   useEffect(() => () => material.dispose(), [material]);
   const overhangs = useAppStore((s) => s.overhang.show);
+  const printed = useAppStore((s) => s.printedLook);
   useEffect(() => {
-    if (overhangs) minZ.value = worldBox(object).min.z;
-  }, [object, overhangs, minZ]);
+    if (overhangs || printed) minZ.value = worldBox(object).min.z;
+  }, [object, overhangs, printed, minZ]);
+  useEffect(() => {
+    if (negative) return;
+    material.roughness = printed ? PRINTED_ROUGHNESS : 0.55;
+    material.metalness = printed ? 0 : 0.05;
+    invalidate();
+  }, [printed, material, negative, invalidate]);
   useEffect(() => {
     material.emissive.set(selected ? '#2a1840' : '#000000');
     invalidate();

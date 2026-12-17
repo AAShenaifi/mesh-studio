@@ -117,7 +117,7 @@ export function LithoDialog() {
           </div>
           <Dialog.Description className="sr-only">Turn a photo into a lithophane: thin where the picture is bright, thick where it is dark.</Dialog.Description>
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-4 overflow-y-auto p-4 max-md:grid-cols-1">
-            <div className="flex min-h-[320px] flex-col gap-2">
+            <div className="sticky top-0 flex h-[max(320px,calc(100vh-190px))] min-h-[320px] flex-col gap-2 self-start max-md:static max-md:h-auto">
               <div className="flex items-center justify-between">
                 <Segmented<'3d' | 'light'> label="Preview" value={view} onChange={setView} options={[{ value: '3d', label: '3D model' }, { value: 'light', label: 'With light behind' }]} />
                 <span className="text-xs text-muted" data-testid="litho-stats">
@@ -129,8 +129,8 @@ export function LithoDialog() {
                 {view === '3d' ? (
                   <PreviewCanvas positions={mesh?.positions ?? null} triColor={zeros} colors={[]} base="#f3ecdc" fitKey={`${s.shape}-${s.upright}`} />
                 ) : (
-                  <div className="grid h-full place-items-center bg-black p-3">
-                    <canvas ref={lightCanvas} aria-label="Backlit preview" className="max-h-full max-w-full" />
+                  <div className="absolute inset-0 flex items-center justify-center bg-black p-3">
+                    <canvas ref={lightCanvas} aria-label="Backlit preview" className="max-h-full max-w-full object-contain" />
                   </div>
                 )}
                 {!img && <p className="absolute inset-0 grid place-items-center text-[13px] text-muted">{error ?? 'Reading image…'}</p>}

@@ -5,6 +5,7 @@ import { useSceneStore } from '../store/useSceneStore';
 import { useAppStore } from '../store/useAppStore';
 import { CameraControls } from './CameraControls';
 import { SceneObjects } from './SceneObjects';
+import { PrintedLookSync } from './PrintedLookSync';
 import { StudioLights } from './StudioLights';
 import { WorkspaceGrid } from './WorkspaceGrid';
 import { W50ModelBed } from '../w50/BedLabels';
@@ -37,6 +38,7 @@ export function Viewport() {
       <WorkspaceGrid />
       <W50ModelBed />
       <SceneObjects />
+      <PrintedLookSync />
       <Gizmo />
       {viewportOverlays.map((Overlay, i) => (
         <Overlay key={i} />

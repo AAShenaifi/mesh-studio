@@ -30,7 +30,8 @@ export function PrivacyText() {
 /** Header chip: icon always, the words from 1536 px up. */
 export function PrivacyChip() {
   return (
-    <Popover.Root>
+    // mesh.aashenaifi.com/privacy redirects to /#privacy (public/_redirects): open the statement straight away.
+    <Popover.Root defaultOpen={typeof location !== 'undefined' && location.hash === '#privacy'}>
       <Popover.Trigger asChild>
         <button
           type="button"

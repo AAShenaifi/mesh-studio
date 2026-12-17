@@ -37,6 +37,7 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'View', keys: '0 / 1 / 3 / 7', description: 'Iso / front / right / top view' },
   { group: 'View', keys: 'G', description: 'Toggle grid' },
   { group: 'View', keys: 'K', description: 'Toggle feature edges' },
+  { group: 'View', keys: 'B', description: 'Toggle the printed look (layer lines, matte plastic)' },
   { group: 'Tools', keys: 'M', description: 'Measure: click two points' },
   { group: 'View', keys: '?', description: 'This shortcuts panel (Model tab)' },
   { group: 'View', keys: '/', description: 'Find a tool (type, then Enter opens it)' },
@@ -93,6 +94,7 @@ export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
       }
       if (k === 'm') return run(() => app.setActiveTool(app.activeTool === 'measure' ? null : 'measure'));
       if (k === 'k') return run(app.toggleEdges);
+      if (k === 'b') return run(app.togglePrintedLook);
       if (k === 'p') return run(() => app.setActiveTool(app.activeTool === 'paint' ? null : 'paint'));
       if (k === 'l') return run(() => app.setActiveTool(app.activeTool === 'layflat' ? null : 'layflat'));
       if (k === 'x') {

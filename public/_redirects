@@ -1,0 +1,4 @@
+# Cloudflare Pages redirects for mesh.aashenaifi.com (see DEPLOY.md).
+# Short addresses people type or share. Every other missing path still gets 404.html.
+/privacy   /#privacy   302
+/download  https://github.com/AAShenaifi/mesh-studio/releases/latest   302

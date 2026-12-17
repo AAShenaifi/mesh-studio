@@ -280,7 +280,7 @@ function Viewport({ showFrame }: { showFrame: boolean }) {
       {!hasBody && <NothingToRender />}
       {inCanvas && (
         <div className="absolute left-3 top-3 rounded-[9px] border border-line bg-surface/90 px-3 py-1.5 font-mono text-[12px] text-muted backdrop-blur" data-testid="render-live-status">
-          In-canvas render: {liveSamples} / {QUALITY[r.liveQuality].samples} samples
+          {liveSamples > 0 ? <>In-canvas render: {liveSamples} / {QUALITY[r.liveQuality].samples} samples</> : 'In-canvas render: preparing the ray tracer (the first sample can take several seconds)…'}
         </div>
       )}
     </main>
