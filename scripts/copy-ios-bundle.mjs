@@ -9,7 +9,7 @@ const iosDir = resolve(process.argv[2] ?? process.env.MESH_IOS_DIR ?? '../MeshSt
 const dest = join(iosDir, 'WebApp');
 
 // Website-only files, and the W50 print-guardian models that only the desktop app uses.
-const SKIP = new Set(['_headers', '404.html', 'ai', 'tools']);
+const SKIP = new Set(['_headers', '_redirects', '404.html', 'ai', 'tools']);
 const MAX_FILE = 95 * 1024 * 1024; // GitHub refuses files over 100 MB
 
 if (!existsSync(join(src, 'index.html'))) throw new Error(`No build in ${src}: run "npm run build:ios" first.`);
