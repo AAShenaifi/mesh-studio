@@ -16,7 +16,7 @@ import { Ico } from './Ico';
 import { openModelBrowser } from '../models/ModelBrowser';
 import { CloudButton } from '../collab/CloudButton';
 import { WORKSPACE_KEYS } from './useShortcuts';
-import { DESKTOP_EXE_URL, IS_WEB } from '../platform';
+import { DESKTOP_EXE_URL, IS_IOS_APP, IS_WEB } from '../platform';
 import { PrivacyChip } from './PrivacyNote';
 
 const WORKSPACES: Array<{ id: Workspace; label: string; hint: string; icon: string }> = [
@@ -126,7 +126,7 @@ export function TopToolbar() {
       <div className="flex-1" />
 
       {IS_WEB && <PrivacyChip />}
-      {IS_WEB && (
+      {IS_WEB && !IS_IOS_APP && (
         <a
           href={DESKTOP_EXE_URL}
           data-testid="download-desktop"

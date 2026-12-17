@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test:engine": "node tests/engine/run.mjs",
-    "test:e2e": "node tests/e2e/run-all.mjs"
+    "test:e2e": "node tests/e2e/run-all.mjs",
+    "build:ios": "tsc -b && vite build --mode ios --outDir dist-ios && node scripts/copy-ios-bundle.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.20.0",

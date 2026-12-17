@@ -5,6 +5,9 @@
 /** True in the browser-only website: no local server, nothing leaves the device. */
 export const IS_WEB = import.meta.env.VITE_MESH_TARGET !== 'desktop';
 
+/** True in the iPhone app (MeshStudio-iOS): the website build, served from the phone itself. */
+export const IS_IOS_APP = import.meta.env.VITE_MESH_TARGET === 'ios';
+
 /** GitHub release that carries the Windows desktop app. */
 export const DESKTOP_RELEASES_URL = 'https://github.com/AAShenaifi/mesh-studio/releases/latest';
 /** Direct download of the desktop app from the latest release (the asset keeps this name). */

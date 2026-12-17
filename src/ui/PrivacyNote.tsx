@@ -1,10 +1,24 @@
 // The website's privacy statement: a header chip that opens the full text, and the same text in Settings.
 import * as Popover from '@radix-ui/react-popover';
 import { Ico } from './Ico';
-import { DESKTOP_RELEASES_URL } from '../platform';
+import { DESKTOP_RELEASES_URL, IS_IOS_APP } from '../platform';
 
 /** The statement itself. It must stay true: the website build has no uploads, analytics or live sessions. */
 export function PrivacyText() {
+  if (IS_IOS_APP) return (
+    <div className="flex flex-col gap-1.5 text-[12.5px] leading-relaxed text-ink">
+      <p className="m-0 font-bold">Your files and designs stay on this iPhone.</p>
+      <p className="m-0 text-muted">
+        Everything runs inside the Mesh Studio app on this phone. Files you open are never uploaded, and your work is saved only in
+        the app's own storage and in the files you export. There are no accounts, no analytics and no tracking, and the app blocks
+        connections to any other server.
+      </p>
+      <p className="m-0 text-muted">
+        Deleting the app deletes your saved work, so export anything you want to keep. Printer control and the AI designer need the
+        Mesh Studio desktop app on your PC; the Monitor tab connects to it when you sign in.
+      </p>
+    </div>
+  );
   return (
     <div className="flex flex-col gap-1.5 text-[12.5px] leading-relaxed text-ink">
       <p className="m-0 font-bold">Your files and designs stay on this device.</p>
@@ -36,7 +50,7 @@ export function PrivacyChip() {
         <button
           type="button"
           data-testid="privacy-chip"
-          aria-label="Privacy: your files stay on this device"
+          aria-label={IS_IOS_APP ? 'Privacy: your files stay on this iPhone' : 'Privacy: your files stay on this device'}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-ui-sm border border-ok/40 bg-ok/10 px-2 text-[12.5px] font-bold text-ok transition-colors hover:bg-ok/20"
         >
           <Ico name="shield" size={16} />
