@@ -9,6 +9,7 @@ import { exportGlb, exportObj, exportStl, importFiles, importFromModel, saveScen
 import { StudioViewport, contextMenu } from './ui/StudioViewport';
 import { AdjustPanel, BrushPanel, CommandPalette, MaterialPanel, ModifierPanel, ObjectPanel, Outliner, PopupMenu } from './ui/Panels';
 import { ScenePanel } from './ui/ScenePanels';
+import { PrintCheckPanel } from './ui/PrintCheckPanel';
 import { MaterialExtras, PaintPanel, RigPanel, UVPanel } from './ui/PaintRigPanels';
 import { NodeEditor, UVEditor } from './ui/Editors';
 import { CompositorEditor } from './compositor/CompositorEditor';
@@ -226,7 +227,7 @@ function ToolShelf() {
 
 const PTAB_ICONS: Record<string, string> = {
   object: 'cube', modifiers: 'wrench', material: 'material', uv: 'parts', rig: 'bone', data: 'vertex', constraints: 'link',
-  physics: 'sim', scene: 'scene', brush: 'brush', paint: 'palette',
+  physics: 'sim', scene: 'scene', brush: 'brush', paint: 'palette', print: 'printedlook',
 };
 
 function Properties() {
@@ -234,7 +235,7 @@ function Properties() {
   const mode = useStudio((s) => s.mode);
   const panel = useStudio((s) => s.panel);
   const isMeshObj = !!o && (o.kind ?? 'mesh') === 'mesh';
-  const meshTabs: Array<[typeof panel, string]> = isMeshObj ? [['modifiers', 'Modifiers'], ['material', 'Material'], ['uv', 'UV'], ['rig', 'Rig'], ['data', 'Data']] : o?.kind === 'armature' ? [['rig', 'Bones']] : o?.kind === 'gpencil' || o?.kind === 'curve' ? [['data', 'Data']] : [];
+  const meshTabs: Array<[typeof panel, string]> = isMeshObj ? [['modifiers', 'Modifiers'], ['material', 'Material'], ['uv', 'UV'], ['rig', 'Rig'], ['data', 'Data'], ['print', 'Print']] : o?.kind === 'armature' ? [['rig', 'Bones']] : o?.kind === 'gpencil' || o?.kind === 'curve' ? [['data', 'Data']] : [];
   const lead: Array<[typeof panel, string]> = mode === 'sculpt' ? [['brush', 'Brush']] : mode === 'texture' ? [['paint', 'Paint']] : [];
   const tabs: Array<[typeof panel, string]> = [...lead, ['object', 'Object'], ...meshTabs, ...(o ? [['constraints', 'Constraints'] as [typeof panel, string]] : []), ...(o ? [['physics', 'Physics'] as [typeof panel, string]] : []), ['scene', 'Scene']];
   const cur = tabs.some(([t]) => t === panel) ? panel : tabs[0]![0];
@@ -263,6 +264,7 @@ function Properties() {
             {cur === 'brush' && <BrushPanel />}
             {cur === 'scene' && <ScenePanel />}
             {cur === 'physics' && <PhysicsPanel o={o} />}
+            {cur === 'print' && <PrintCheckPanel o={o} />}
           </div>
         </>
       ) : (

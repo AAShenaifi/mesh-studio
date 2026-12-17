@@ -145,7 +145,7 @@ interface StudioState {
   tool: 'loopcut' | null;
   loopCuts: number;
   /** Which right-hand panel tab is open. */
-  panel: 'object' | 'modifiers' | 'material' | 'mesh' | 'brush' | 'scene' | 'uv' | 'paint' | 'rig' | 'data' | 'constraints' | 'physics';
+  panel: 'object' | 'modifiers' | 'material' | 'mesh' | 'brush' | 'scene' | 'uv' | 'paint' | 'rig' | 'data' | 'constraints' | 'physics' | 'print';
   texBrush: TexBrush;
   weightBrush: WeightBrush;
   /** Selected bone (armature edit / pose / weight painting). */

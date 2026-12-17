@@ -21,6 +21,7 @@ import { paintDown, paintMove, paintUp } from './paintInput';
 import { routeDown, routeMove, routeUp } from '../viewInput';
 import { evalDoc } from '../depsgraph';
 import { RigExtrasOverlay } from './RigExtrasScene';
+import { PrintOverlay } from './PrintOverlay';
 import { StudioCollabLayer } from '../../collab/layers';
 
 function CameraRig() {
@@ -449,6 +450,7 @@ export function StudioViewport() {
         <Cursor3D />
         <LoopCutPreview />
         <RigExtrasOverlay />
+        <PrintOverlay />
         <MotionPaths />
         <StudioCollabLayer />
         {(mode === 'sculpt' || mode === 'texture' || mode === 'weight') && <BrushCursor />}
