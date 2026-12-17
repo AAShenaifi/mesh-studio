@@ -235,6 +235,8 @@ export interface RenderSettings {
   transparent: boolean;
   exposure: number;
   tone: 'agx' | 'aces' | 'neutral' | 'none';
+  /** Path traced: smooth the grain in each finished frame. */
+  denoise: boolean;
 }
 
 export interface Timeline {

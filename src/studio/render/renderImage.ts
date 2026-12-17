@@ -9,6 +9,10 @@ import { buildRenderScene, toneMappingOf, type BuiltScene } from './renderScene'
 import type { StudioDoc } from '../types';
 import { capturePasses, compositeFrame } from '../compositor/run';
 import type { Passes } from '../compositor/engine';
+import { denoiseCanvas, stoppedEarlyNote, transmissiveBouncesFor } from '../../features/render/denoise';
+
+/** A path-traced frame stops here, whatever sample count it has reached. */
+export const FRAME_LIMIT_MIN = 20;
 
 export interface RenderJob {
   cancelled: boolean;
@@ -20,6 +24,8 @@ export interface Progress {
   samples: number;
   total: number;
   canvas: HTMLCanvasElement;
+  /** Set once at the end when a frame hit the time limit before its samples. */
+  note?: string;
 }
 
 let rectInit = false;
@@ -54,8 +60,11 @@ export function renderSize(doc: StudioDoc) {
   return { w: Math.max(16, Math.round((r.width * r.scale) / 100)), h: Math.max(16, Math.round((r.height * r.scale) / 100)) };
 }
 
-/** Renders one frame into `renderer` (path tracer reused between frames when given). */
-async function renderFrame(doc: StudioDoc, renderer: WebGLRenderer, pt: WebGLPathTracer | null, frame: number, job: RenderJob, onProgress: (samples: number) => void, after?: (built: BuiltScene) => void, size?: { w: number; h: number }) {
+/**
+ * Renders one frame into `renderer` (path tracer reused between frames when given). Returns the samples
+ * reached, and whether the time limit stopped it before the samples asked for.
+ */
+async function renderFrame(doc: StudioDoc, renderer: WebGLRenderer, pt: WebGLPathTracer | null, frame: number, job: RenderJob, onProgress: (samples: number) => void, after?: (built: BuiltScene) => void, size?: { w: number; h: number }): Promise<{ samples: number; stoppedEarly: boolean }> {
   const r = renderOf(doc);
   const { w, h } = size ?? renderSize(doc);
   const built = await buildRenderScene(doc, { aspect: w / h, frame, shadows: r.engine === 'raster' });
@@ -70,21 +79,26 @@ async function renderFrame(doc: StudioDoc, renderer: WebGLRenderer, pt: WebGLPat
       renderer.render(built.scene, built.camera);
       onProgress(1);
       after?.(built);
-      return;
+      return { samples: 1, stoppedEarly: false };
     }
     pt.bounces = r.bounces;
-    pt.transmissiveBounces = Math.max(4, r.bounces);
+    pt.transmissiveBounces = transmissiveBouncesFor(r.bounces);
     pt.setScene(built.scene, built.camera);
     const started = performance.now();
     let last = -1;
+    let stoppedEarly = false;
     while (pt.samples < r.samples && !job.cancelled) {
       pt.renderSample();
       if (Math.floor(pt.samples) !== last) { last = Math.floor(pt.samples); onProgress(pt.samples); }
       // keep the page responsive
       await nextFrame();
-      if (performance.now() - started > 20 * 60 * 1000) break;
+      if (performance.now() - started > FRAME_LIMIT_MIN * 60 * 1000) { stoppedEarly = pt.samples < r.samples; break; }
     }
+    const samples = Math.floor(pt.samples);
+    // before `after`: the compositor reads the finished picture from the canvas
+    if (r.denoise && samples > 0) denoiseCanvas(renderer, samples);
     after?.(built);
+    return { samples, stoppedEarly };
   } finally {
     built.dispose();
   }
@@ -101,10 +115,11 @@ export async function renderStill(job: RenderJob, onProgress: (p: Progress) => v
   const frame = timelineOf(doc).frame;
   let passes = null as Passes | null;
   try {
-    await renderFrame(doc, renderer, pt, frame, job, (samples) => onProgress({ samples, total: r.engine === 'path' ? r.samples : 1, canvas: snapshot(renderer.domElement, out) }), (b) => { passes = capturePasses(doc, renderer, b.scene, b.camera!, r.transparent); });
+    const res = await renderFrame(doc, renderer, pt, frame, job, (samples) => onProgress({ samples, total: r.engine === 'path' ? r.samples : 1, canvas: snapshot(renderer.domElement, out) }), (b) => { passes = capturePasses(doc, renderer, b.scene, b.camera!, r.transparent); });
     // "Use compositor": the node tree runs on the finished frame
-    if (passes) return await compositeFrame(doc, passes, frame, out);
-    return snapshot(renderer.domElement, out);
+    const result = passes ? await compositeFrame(doc, passes, frame, out) : snapshot(renderer.domElement, out);
+    if (res.stoppedEarly) onProgress({ samples: res.samples, total: r.samples, canvas: result, note: stoppedEarlyNote(res.samples, r.samples, FRAME_LIMIT_MIN) });
+    return result;
   } finally {
     pt?.dispose();
     renderer.dispose();
@@ -137,17 +152,26 @@ export async function renderAnimation(job: RenderJob, format: 'mp4' | 'png', onP
   const pt = r.engine === 'path' ? newPathTracer(renderer) : null;
   const frames = tl.end - tl.start + 1;
   const preview = document.createElement('canvas');
+  // frames the time limit cut short: reported once at the end
+  const early: number[] = [];
+  const reportEarly = () => {
+    if (!early.length) return;
+    const note = stoppedEarlyNote(Math.min(...early), r.samples, FRAME_LIMIT_MIN, { early: early.length, total: frames });
+    onProgress({ frames, samples: Math.min(...early), total: r.samples, canvas: preview, note });
+  };
   try {
     if (format === 'png') {
       const JSZip = (await import('jszip')).default;
       const zip = new JSZip();
       for (let f = tl.start; f <= tl.end && !job.cancelled; f++) {
         let passes = null as Passes | null;
-        await renderFrame(doc0, renderer, pt, f, job, (samples) => onProgress({ frame: f - tl.start + 1, frames, samples, total: r.engine === 'path' ? r.samples : 1, canvas: snapshot(renderer.domElement, preview) }), (b) => { passes = capturePasses(doc0, renderer, b.scene, b.camera!, r.transparent); }, { w, h });
+        const res = await renderFrame(doc0, renderer, pt, f, job, (samples) => onProgress({ frame: f - tl.start + 1, frames, samples, total: r.engine === 'path' ? r.samples : 1, canvas: snapshot(renderer.domElement, preview) }), (b) => { passes = capturePasses(doc0, renderer, b.scene, b.camera!, r.transparent); }, { w, h });
+        if (res.stoppedEarly) early.push(res.samples);
         const src = passes ? await compositeFrame(doc0, passes, f, preview) : renderer.domElement;
         const blob = await new Promise<Blob>((res) => src.toBlob((b) => res(b!), 'image/png'));
         zip.file(`frame_${String(f).padStart(4, '0')}.png`, blob);
       }
+      reportEarly();
       return { blob: await zip.generateAsync({ type: 'blob' }), name: 'frames.zip' };
     }
     if (typeof VideoEncoder === 'undefined') throw new Error('This browser cannot encode video (no WebCodecs). Use "PNG frames" instead, or Chrome / Edge.');
@@ -174,7 +198,8 @@ export async function renderAnimation(job: RenderJob, format: 'mp4' | 'png', onP
     enc.configure({ codec: chosen[0], width: w, height: h, bitrate, framerate: tl.fps });
     for (let f = tl.start; f <= tl.end && !job.cancelled; f++) {
       let passes = null as Passes | null;
-      await renderFrame(doc0, renderer, pt, f, job, (samples) => onProgress({ frame: f - tl.start + 1, frames, samples, total: r.engine === 'path' ? r.samples : 1, canvas: snapshot(renderer.domElement, preview) }), (b) => { passes = capturePasses(doc0, renderer, b.scene, b.camera!, false); }, { w, h });
+      const res = await renderFrame(doc0, renderer, pt, f, job, (samples) => onProgress({ frame: f - tl.start + 1, frames, samples, total: r.engine === 'path' ? r.samples : 1, canvas: snapshot(renderer.domElement, preview) }), (b) => { passes = capturePasses(doc0, renderer, b.scene, b.camera!, false); }, { w, h });
+      if (res.stoppedEarly) early.push(res.samples);
       const src = passes ? await compositeFrame(doc0, passes, f, preview) : renderer.domElement;
       if (passes) onProgress({ frame: f - tl.start + 1, frames, samples: r.engine === 'path' ? r.samples : 1, total: r.engine === 'path' ? r.samples : 1, canvas: preview });
       const vf = new VideoFrame(src, { timestamp: Math.round(((f - tl.start) * 1e6) / tl.fps), duration: Math.round(1e6 / tl.fps) });
@@ -184,6 +209,7 @@ export async function renderAnimation(job: RenderJob, format: 'mp4' | 'png', onP
     }
     await enc.flush();
     muxer.finalize();
+    reportEarly();
     return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), name: 'animation.mp4' };
   } finally {
     pt?.dispose();

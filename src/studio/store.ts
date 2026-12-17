@@ -15,7 +15,7 @@ export function newMaterial(name = 'Material', color = '#b9b4c8'): StudioMateria
 }
 
 export const DEFAULT_WORLD: WorldSettings = { mode: 'sky', top: '#5d6f8f', horizon: '#c9cdd6', bottom: '#3b3a40', strength: 1, rotation: 0, showBackground: true };
-export const DEFAULT_RENDER: RenderSettings = { engine: 'path', width: 1920, height: 1080, scale: 50, samples: 128, bounces: 5, transparent: false, exposure: 1, tone: 'agx' };
+export const DEFAULT_RENDER: RenderSettings = { engine: 'path', width: 1920, height: 1080, scale: 50, samples: 128, bounces: 5, transparent: false, exposure: 1, tone: 'agx', denoise: true };
 export const DEFAULT_TIMELINE: Timeline = { start: 1, end: 120, fps: 24, frame: 1 };
 export const DEFAULT_LIGHT: LightSettings = { type: 'point', color: '#ffffff', power: 1000, radius: 2, spotSize: 45, spotBlend: 0.15, width: 40, height: 40, castShadow: true };
 export const DEFAULT_CAMERA: CameraSettings = { lens: 50, clipStart: 1, clipEnd: 100000, dof: false, focusDistance: 150, fStop: 2.8 };

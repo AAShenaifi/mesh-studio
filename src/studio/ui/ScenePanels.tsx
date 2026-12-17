@@ -146,6 +146,7 @@ export function ScenePanel() {
           <>
             <Row label="Samples"><Num value={r.samples} min={1} max={100000} integer label="Samples" onCommit={(v) => setRender({ samples: v })} /></Row>
             <Row label="Light bounces"><Num value={r.bounces} min={1} max={32} integer label="Bounces" onCommit={(v) => setRender({ bounces: v })} /></Row>
+            <Row label="Denoise"><SwitchInput checked={r.denoise} onChange={(v) => setRender({ denoise: v })} /></Row>
           </>
         )}
         <Row label="Tone mapping"><Sel value={r.tone} options={[['agx', 'AgX'], ['aces', 'ACES Filmic'], ['neutral', 'Khronos Neutral'], ['none', 'Standard']]} onChange={(v) => setRender({ tone: v })} /></Row>

@@ -48,6 +48,8 @@ export interface CadRenderSettings {
   quality: Quality;
   /** Samples the in-canvas render stops at. */
   liveQuality: Exclude<Quality, 'draft'>;
+  /** Smooth the path tracer's grain in the finished image (not in Draft). */
+  denoise: boolean;
   format: 'png' | 'jpeg';
   transparent: boolean;
 }
@@ -77,6 +79,7 @@ export const RENDER_DEFAULTS: CadRenderSettings = {
   height: 1080,
   quality: 'standard',
   liveQuality: 'standard',
+  denoise: true,
   format: 'png',
   transparent: false,
 };

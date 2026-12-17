@@ -9,6 +9,7 @@ export function RenderWindow() {
   const kind = useStudio((s) => s.renderWindow);
   const doc = useStudio((s) => s.doc);
   const [status, setStatus] = useState('');
+  const [note, setNote] = useState<string | null>(null);
   const [done, setDone] = useState<HTMLCanvasElement | Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [format, setFormat] = useState<'mp4' | 'png'>('mp4');
@@ -27,17 +28,18 @@ export function RenderWindow() {
     setStarted(true);
     setDone(null);
     setError(null);
+    setNote(null);
     job.current = { cancelled: false };
     t0.current = performance.now();
     const fmt = (s: number) => (s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
     try {
       if (kind === 'still') {
-        const c = await renderStill(job.current, (p) => { show(p.canvas); setStatus(`Sample ${Math.floor(p.samples)} / ${p.total} · ${fmt((performance.now() - t0.current) / 1000)}`); });
+        const c = await renderStill(job.current, (p) => { if (p.note) { setNote(p.note); return; } show(p.canvas); setStatus(`Sample ${Math.floor(p.samples)} / ${p.total} · ${fmt((performance.now() - t0.current) / 1000)}`); });
         show(c);
         setDone(c);
         setStatus((s) => `${job.current.cancelled ? 'Stopped' : 'Done'} · ${s.split(' · ').pop()}`);
       } else {
-        const r = await renderAnimation(job.current, format, (p) => { show(p.canvas); setStatus(`Frame ${p.frame} / ${p.frames} · sample ${Math.floor(p.samples)} / ${p.total} · ${fmt((performance.now() - t0.current) / 1000)}`); });
+        const r = await renderAnimation(job.current, format, (p) => { if (p.note) { setNote(p.note); return; } show(p.canvas); setStatus(`Frame ${p.frame} / ${p.frames} · sample ${Math.floor(p.samples)} / ${p.total} · ${fmt((performance.now() - t0.current) / 1000)}`); });
         setDone(r.blob);
         setStatus(`${job.current.cancelled ? 'Stopped' : 'Done'} · ${(r.blob.size / 1e6).toFixed(1)} MB · ${fmt((performance.now() - t0.current) / 1000)}`);
       }
@@ -75,6 +77,7 @@ export function RenderWindow() {
         <span className="font-mono text-[12px] text-muted">{w}×{h} · {r.engine === 'path' ? `path traced, ${r.samples} samples` : 'fast'}{kind === 'animation' ? ` · frames ${tl.start}–${tl.end} @ ${tl.fps} fps` : ''}</span>
         <span className="font-mono text-[12px] text-accent-hi" data-testid="render-status">{status}</span>
         {error && <span className="text-[12px] font-semibold text-err" role="alert">{error}</span>}
+        {note && <span className="text-[12px] text-warn" role="status" data-testid="render-stopped-early">{note}</span>}
         <div className="flex-1" />
         {kind === 'animation' && !started && (
           <>

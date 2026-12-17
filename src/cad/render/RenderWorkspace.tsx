@@ -13,7 +13,8 @@ import { useCadStore } from '../cadStore';
 import { useAppStore } from '../../store/useAppStore';
 import type { BodyMesh } from '../types';
 import { APPEARANCES, APPEARANCE_GROUPS, resolveAppearance, type Appearance } from './appearances';
-import { canvasBlob, newPathTracer, renderImage, type RenderJob } from './finalRender';
+import { canvasBlob, newPathTracer, RENDER_LIMIT_MIN, renderImage, type RenderJob } from './finalRender';
+import { stoppedEarlyNote, transmissiveBouncesFor } from '../../features/render/denoise';
 import { applyEnvironment, boundsOf, buildContent, ENV_PRESETS, loadedHdris, toneMappingOf } from './scene';
 import { assignAppearance, QUALITY, renderOf, setRender, tweakAppearance, useRenderUI, type CadRenderSettings, type Quality } from './store';
 
@@ -165,7 +166,7 @@ function LivePathTracer() {
       const p = pt.current;
       if (!p) return;
       p.bounces = QUALITY[r.liveQuality].bounces;
-      p.transmissiveBounces = Math.max(6, p.bounces);
+      p.transmissiveBounces = transmissiveBouncesFor(p.bounces);
       p.setScene(scene, camera);
       ready.current = true;
     }, 300);
@@ -551,6 +552,7 @@ function RenderPanel({ onRender, busy }: { onRender: () => void; busy: boolean }
           {(['standard', 'high', 'final'] as const).map((k) => <option key={k} value={k}>{QUALITY[k].label}</option>)}
         </select>
       </Row>
+      <Check testid="render-denoise" checked={r.denoise} onChange={(denoise) => set({ denoise })} label="Denoise the finished image (smooths grain)" />
       <H>File</H>
       <Row label="Format">
         <select value={r.format} onChange={(e) => set({ format: e.target.value as 'png' | 'jpeg' })} className={`${inp} flex-1`} data-testid="render-format">
@@ -602,6 +604,7 @@ export function RenderWorkspace() {
   const hasBody = useCadStore((s) => (s.build?.bodies.length ?? 0) > 0);
   const [job, setJob] = useState<{ job: RenderJob; samples: number; total: number; preview: string | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const toggle = (p: Panel) => setPanel(p);
 
   const startRender = async () => {
@@ -609,6 +612,7 @@ export function RenderWorkspace() {
     const bodies = s.build?.bodies ?? [];
     if (!bodies.length || !view.camera) return;
     setErr(null);
+    setNote(null);
     const r = renderOf(s.doc);
     const j: RenderJob = { cancelled: false };
     setJob({ job: j, samples: 0, total: QUALITY[r.quality].samples, preview: null });
@@ -617,7 +621,7 @@ export function RenderWorkspace() {
     if (wasLive) useRenderUI.setState({ inCanvas: false });
     try {
       let lastPreview = 0;
-      const canvas = await renderImage(s.doc, bodies, view.camera, useRenderUI.getState().hdriName, j, (p) => {
+      const { canvas, samples, total, stoppedEarly } = await renderImage(s.doc, bodies, view.camera, useRenderUI.getState().hdriName, j, (p) => {
         const now = performance.now();
         if (now - lastPreview > 400 || p.samples >= p.total) {
           lastPreview = now;
@@ -631,6 +635,7 @@ export function RenderWorkspace() {
         const item = { url: URL.createObjectURL(blob), name: `${safeName(s.doc.name)}-render.${ext}`, w: canvas.width, h: canvas.height, time: Date.now(), blob };
         useRenderUI.setState({ gallery: [item, ...useRenderUI.getState().gallery] });
         setPanel('gallery');
+        if (stoppedEarly) setNote(stoppedEarlyNote(samples, total, RENDER_LIMIT_MIN));
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -668,6 +673,7 @@ export function RenderWorkspace() {
           {panel === 'render' && <RenderPanel onRender={() => void startRender()} busy={!!job} />}
           {panel === 'gallery' && <GalleryPanel />}
           {err && <p className="mt-2 text-[12px] text-err" role="alert">{err}</p>}
+          {note && <p className="mt-2 text-[12px] text-warn" role="status" data-testid="render-stopped-early">{note}</p>}
         </aside>
       </div>
       {job && (

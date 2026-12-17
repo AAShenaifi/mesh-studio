@@ -5,8 +5,13 @@ import { PhysicalCamera, WebGLPathTracer } from 'three-gpu-pathtracer';
 import type { BodyMesh, CadDoc } from '../types';
 import { applyEnvironment, boundsOf, buildContent, toneMappingOf } from './scene';
 import { QUALITY, renderOf, type CadRenderSettings } from './store';
+import { denoiseCanvas, transmissiveBouncesFor } from '../../features/render/denoise';
 
 export interface RenderJob { cancelled: boolean }
+/** The finished image and how far the path tracer got. */
+export interface RenderResult { canvas: HTMLCanvasElement; samples: number; total: number; stoppedEarly: boolean }
+/** A final render stops here, whatever sample count it has reached. */
+export const RENDER_LIMIT_MIN = 30;
 export interface RenderProgress { samples: number; total: number; canvas: HTMLCanvasElement }
 
 // Between samples, give the page a turn. Animation frames stop while the window is hidden (minimised,
@@ -76,7 +81,7 @@ function snapshot(src: HTMLCanvasElement, into: HTMLCanvasElement) {
   return into;
 }
 
-export async function renderImage(doc: CadDoc, bodies: BodyMesh[], view: PerspectiveCamera, hdriName: string | null, job: RenderJob, onProgress: (p: RenderProgress) => void): Promise<HTMLCanvasElement> {
+export async function renderImage(doc: CadDoc, bodies: BodyMesh[], view: PerspectiveCamera, hdriName: string | null, job: RenderJob, onProgress: (p: RenderProgress) => void): Promise<RenderResult> {
   const r = renderOf(doc);
   const w = Math.max(16, Math.min(8192, Math.round(r.width))), h = Math.max(16, Math.min(8192, Math.round(r.height)));
   const transparent = r.transparent || r.background === 'transparent';
@@ -104,14 +109,15 @@ export async function renderImage(doc: CadDoc, bodies: BodyMesh[], view: Perspec
     if (r.quality === 'draft') {
       renderer.render(scene, cam);
       onProgress({ samples: 1, total: 1, canvas: snapshot(canvas, out) });
-      return out;
+      return { canvas: out, samples: 1, total: 1, stoppedEarly: false };
     }
     pt = newPathTracer(renderer, false);
     pt.bounces = q.bounces;
-    pt.transmissiveBounces = Math.max(6, q.bounces);
+    pt.transmissiveBounces = transmissiveBouncesFor(q.bounces);
     pt.setScene(scene, cam);
     let last = -1;
     const started = performance.now();
+    let stoppedEarly = false;
     while (pt.samples < q.samples && !job.cancelled) {
       pt.renderSample();
       if (Math.floor(pt.samples) !== last) {
@@ -120,9 +126,11 @@ export async function renderImage(doc: CadDoc, bodies: BodyMesh[], view: Perspec
         if (last % 4 === 0 || last >= q.samples) onProgress({ samples: pt.samples, total: q.samples, canvas: snapshot(canvas, out) });
       }
       await nextFrame();
-      if (performance.now() - started > 30 * 60 * 1000) break;
+      if (performance.now() - started > RENDER_LIMIT_MIN * 60 * 1000) { stoppedEarly = pt.samples < q.samples; break; }
     }
-    return snapshot(canvas, out);
+    const samples = Math.floor(pt.samples);
+    if (r.denoise && samples > 0) denoiseCanvas(renderer, samples);
+    return { canvas: snapshot(canvas, out), samples, total: q.samples, stoppedEarly };
   } finally {
     pt?.dispose();
     content.dispose();
