@@ -372,8 +372,8 @@ export async function exportGPencilSVG(projection: 'front' | 'top' | 'view' = 'f
   const o = gpOf();
   if (!o) return fail('Select a grease pencil object.');
   const { saveBlob, safeName } = await import('../features/export/writers');
-  saveBlob(`${safeName(o.name)}.svg`, new TextEncoder().encode(gpencilSVG(o, { projection })).buffer as ArrayBuffer, 'image/svg+xml');
-  say(`Exported ${o.name}.svg`);
+  const res = await saveBlob(`${safeName(o.name)}.svg`, new TextEncoder().encode(gpencilSVG(o, { projection })).buffer as ArrayBuffer, 'image/svg+xml');
+  if (res.status === 'saved') say(`Exported ${res.name}`);
 }
 
 /** Counts for tests / the panel. */

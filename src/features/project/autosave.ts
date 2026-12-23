@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useSceneStore } from '../../store/useSceneStore';
 import { safeStorage } from '../../settings/safeStorage';
 import { saveBlob, safeName } from '../export/writers';
+import { IS_WEB } from '../../platform';
 import { PROJECT_EXT, captureProject, loadProjectIntoScene, loadSession, projectToZip, saveSession } from './project';
 
 const PREF = 'mesh-studio:autosave';
@@ -119,7 +120,7 @@ export async function saveProjectFile() {
   };
 
   let handle: { name?: string; createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }> } | null = null;
-  if (typeof win.showSaveFilePicker === 'function') {
+  if (IS_WEB && typeof win.showSaveFilePicker === 'function') {
     try {
       handle = await win.showSaveFilePicker({
         suggestedName: name,
@@ -143,8 +144,9 @@ export async function saveProjectFile() {
     return;
   }
 
-  saveBlob(name, blob, 'application/zip');
-  useAppStore.getState().setReady(`Saved project ${name} (${s.objects.length} object${s.objects.length === 1 ? '' : 's'}, ${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
+  const saved = await saveBlob(name, blob, 'application/zip');
+  if (saved.status !== 'saved') return;
+  useAppStore.getState().setReady(`Saved project ${saved.name} (${s.objects.length} object${s.objects.length === 1 ? '' : 's'}, ${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
 }
 
 /** Empties the scene (undoable). */

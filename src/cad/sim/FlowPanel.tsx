@@ -359,10 +359,7 @@ function Slice({
   const savePng = () => {
     const cv = ref.current;
     if (!cv) return;
-    const a = document.createElement('a');
-    a.href = cv.toDataURL('image/png');
-    a.download = `cfd-slice-${axis}-${what}-${slicePos}pct.png`;
-    a.click();
+    cv.toBlob((b) => b && void saveBlob(`cfd-slice-${axis}-${what}-${slicePos}pct.png`, b), 'image/png');
   };
 
   return (

@@ -69,6 +69,7 @@ export function ExportDialog() {
         }
       }
       const out = await runExport({ format, scope, merge, units, upAxis, fileName, keepNegatives: keepNeg, curvedStep: curved });
+      if (out.status !== 'saved') return; // cancelled or failed: stay in the dialog
       useAppStore.getState().setReady(`Exported ${out.name}${out.files > 1 ? ` (${out.files} files)` : ''}${format === 'step' ? stepSummary() : ''}`);
       setDialog(null);
     } catch (err) {

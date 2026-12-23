@@ -104,9 +104,9 @@ export function ExportGcodeDialog({ initialFormat }: { initialFormat?: 'gcode' |
         description: format === '3mf' ? 'Bambu Sliced 3MF' : 'G-code print file',
         extensions: format === '3mf' ? ['.3mf'] : ['.gcode', '.gco', '.g'],
       });
-      if (res === 'saved') {
+      if (res.status === 'saved') {
         deductSpools(r, 'exported');
-        setStatus({ ok: true, text: `Saved ${fullName}` });
+        setStatus({ ok: true, text: `Saved ${res.name}` });
       }
     } catch (e) {
       setStatus({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -183,7 +183,7 @@ export function ExportGcodeDialog({ initialFormat }: { initialFormat?: 'gcode' |
     setStatus(null);
     try {
       const { blob, mime } = await buildPayload();
-      saveBlob(fullName, blob, mime);
+      if ((await saveBlob(fullName, blob, mime)).status !== 'saved') return;
       deductSpools(r, 'exported');
       setStatus({ ok: true, text: `Downloaded ${fullName} to Downloads.` });
     } catch (e) {
@@ -308,9 +308,9 @@ export function ExportGcodeDialog({ initialFormat }: { initialFormat?: 'gcode' |
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3">
-            <Button variant="ghost" className="text-xs" disabled={busy} onClick={() => void handleQuickDownload()}>
+            {IS_WEB ? <Button variant="ghost" className="text-xs" disabled={busy} onClick={() => void handleQuickDownload()}>
               Quick save to Downloads
-            </Button>
+            </Button> : <span />}
             <div className="flex gap-2">
               <Button variant="ghost" onClick={close}>Close</Button>
               <Button variant="primary" disabled={busy} onClick={() => void handleSaveAs()} data-testid="export-gcode-saveas">

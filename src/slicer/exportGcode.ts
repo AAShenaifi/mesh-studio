@@ -1,6 +1,8 @@
 import { finishW50 } from '../w50/finish';
 import { w50Mode } from '../w50/modes';
 import JSZip from 'jszip';
+import { BAMBU_P2S_CONFIG } from './bambuP2SConfig';
+import BAMBU_P2S_PROJECT from './bambuP2SProject.json';
 import { saveBlob } from '../features/export/writers';
 import { useSlicerStore, type SliceResult } from './store';
 import { actionCode } from './gcode/postprocess';
@@ -34,9 +36,8 @@ function withActions(r: SliceResult): string {
   return out.join('\n');
 }
 
-export function exportGcode(r: SliceResult) {
-  saveBlob(`${r.fileName}.gcode`, finalGcode(r), 'text/x-gcode');
-  deductSpools(r, 'exported');
+export async function exportGcode(r: SliceResult) {
+  if ((await saveBlob(`${r.fileName}.gcode`, finalGcode(r), 'text/x-gcode')).status === 'saved') deductSpools(r, 'exported');
 }
 
 async function md5Hex(text: string): Promise<string> {
@@ -116,8 +117,7 @@ function fmtBambuTime(sec: number): string {
  * plate_1.json, thumbnails (plate_1/small/top/pick), Bambu header block, and MD5.
  */
 export async function exportGcode3mf(r: SliceResult) {
-  saveBlob(`${r.fileName}.gcode.3mf`, await buildGcode3mf(r), 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml');
-  deductSpools(r, 'exported');
+  if ((await saveBlob(`${r.fileName}.gcode.3mf`, await buildGcode3mf(r), 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml')).status === 'saved') deductSpools(r, 'exported');
 }
 
 /** The sliced 3MF as a blob (export, or upload to a Bambu printer). */
@@ -173,17 +173,49 @@ export async function buildGcode3mf(r: SliceResult): Promise<Blob> {
     '',
     '',
   ].join('\n');
+  const known: Record<string, string> = {
+    curr_bed_type: bedType,
+    filament_colour: slotInfos.map((f) => f.color).join(';'),
+    filament_type: slotInfos.map((f) => f.type).join(';'),
+    layer_height: String(r.stack.get(-1, 'layer_height') ?? 0.2),
+    nozzle_diameter: String(nozzle),
+    nozzle_hrc: nozzleHrc,
+    nozzle_type: nozzleType,
+    printer_model: modelMeta.name,
+    printer_settings_id: `${modelMeta.name} ${nozzle} nozzle`,
+  };
+  let configLines: string[];
+  if (modelMeta.name === 'Bambu Lab P2S') {
+    // Bambu Studio only previews a file whose CONFIG_BLOCK has a full settings list (about 80+ keys).
+    const n = slotInfos.length;
+    const perFilament = (v: string) => Array(n).fill(v).join(';');
+    const cfg: Record<string, string> = {};
+    for (const [k, v] of Object.entries(BAMBU_P2S_CONFIG)) {
+      cfg[k] = n > 1 && /^filament_|^nozzle_temperature|_plate_temp|^fan_|_fan_speed$|^slow_down|^overhang_fan/.test(k) && !/[;,]/.test(v) ? perFilament(v) : v;
+    }
+    Object.assign(cfg, known, {
+      layer_height: known.layer_height,
+      initial_layer_print_height: String(r.stack.get(-1, 'layer_height_0') ?? cfg.initial_layer_print_height ?? 0.2),
+      nozzle_temperature: slotInfos.map((f) => f.nozzleTemp).join(';'),
+      nozzle_temperature_initial_layer: slotInfos.map((f) => f.nozzleTemp).join(';'),
+      hot_plate_temp: slotInfos.map((f) => f.bedTemp).join(';'),
+      hot_plate_temp_initial_layer: slotInfos.map((f) => f.bedTemp).join(';'),
+      textured_plate_temp: slotInfos.map((f) => f.bedTemp).join(';'),
+      textured_plate_temp_initial_layer: slotInfos.map((f) => f.bedTemp).join(';'),
+      filament_diameter: slotInfos.map((_, i) => filamentDiameter(r.stack, i)).join(';'),
+      filament_density: slotInfos.map((_, i) => r.materials.find((m) => m.id === r.slots[i]?.material)?.density ?? 1.24).join(';'),
+      filament_ids: slotInfos.map((f) => bambuTrayInfoIdx(f.type)).join(';'),
+      filament_self_index: slotInfos.map((f) => f.id).join(';'),
+      filament_map: slotInfos.map(() => 1).join(';'),
+      filament_settings_id: slotInfos.map((f) => `"Mesh Studio ${f.type}"`).join(';'),
+    });
+    configLines = Object.entries(cfg).map(([k, v]) => `; ${k} = ${v}`);
+  } else {
+    configLines = Object.entries(known).map(([k, v]) => `; ${k} = ${v}`);
+  }
   const bambuConfig = [
     '; CONFIG_BLOCK_START',
-    `; curr_bed_type = ${bedType}`,
-    `; filament_colour = ${slotInfos.map((f) => f.color).join(';')}`,
-    `; filament_type = ${slotInfos.map((f) => f.type).join(';')}`,
-    `; layer_height = ${r.stack.get(-1, 'layer_height') ?? 0.2}`,
-    `; nozzle_diameter = ${nozzle}`,
-    `; nozzle_hrc = ${nozzleHrc}`,
-    `; nozzle_type = ${nozzleType}`,
-    `; printer_model = ${modelMeta.name}`,
-    `; printer_settings_id = ${modelMeta.name} ${nozzle} nozzle`,
+    ...configLines,
     '; CONFIG_BLOCK_END',
     '',
     '; EXECUTABLE_BLOCK_START',
@@ -304,7 +336,34 @@ ${filamentsXml}
     ),
   );
 
-  zip.file(
+  // P2S: Bambu Studio's full project settings (system preset names) so it opens the file without the
+  // "Customized Preset" warning; Mesh Studio's own values go over it.
+  if (modelMeta.name === 'Bambu Lab P2S') {
+    const n = slotInfos.length;
+    const ps: Record<string, unknown> = JSON.parse(JSON.stringify(BAMBU_P2S_PROJECT));
+    for (const [k, v] of Object.entries(ps)) {
+      if (n > 1 && Array.isArray(v) && v.length === 1 && /^filament_|_plate_temp/.test(k)) ps[k] = Array(n).fill(v[0]);
+    }
+    const presetFor = (t: string) => (t === 'PLA' ? 'Bambu PLA Basic @BBL P2S' : t === 'PETG' ? 'Bambu PETG HF @BBL P2S' : t === 'ABS' ? 'Bambu ABS @BBL P2S' : t === 'TPU' ? 'Bambu TPU 95A HF @BBL P2S' : 'Bambu PLA Basic @BBL P2S');
+    const bed = slotInfos.map((f) => String(f.bedTemp));
+    Object.assign(ps, {
+      curr_bed_type: bedType,
+      filament_colour: slotInfos.map((f) => f.color),
+      filament_type: slotInfos.map((f) => f.type),
+      filament_ids: slotInfos.map((f) => bambuTrayInfoIdx(f.type)),
+      filament_settings_id: slotInfos.map((f) => presetFor(f.type)),
+      filament_density: slotInfos.map((_, i) => String(r.materials.find((m) => m.id === r.slots[i]?.material)?.density ?? 1.24)),
+      filament_diameter: slotInfos.map((_, i) => String(filamentDiameter(r.stack, i))),
+      hot_plate_temp: bed,
+      hot_plate_temp_initial_layer: bed,
+      textured_plate_temp: bed,
+      textured_plate_temp_initial_layer: bed,
+      layer_height: String(r.stack.get(-1, 'layer_height') ?? 0.2),
+      nozzle_diameter: [String(nozzle)],
+      nozzle_type: nozzleType,
+    });
+    zip.file('Metadata/project_settings.config', JSON.stringify(ps, null, 4));
+  } else zip.file(
     'Metadata/project_settings.config',
     JSON.stringify(
       {
@@ -325,5 +384,30 @@ ${filamentsXml}
     ),
   );
 
-  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  // Bambu Studio crashes (access violation) on a .gcode.3mf whose parts are stored in another order,
+  // e.g. with _rels/.rels second and the G-code before the settings. Store them in the order Bambu
+  // Studio itself writes them.
+  const order = [
+    '[Content_Types].xml',
+    'Metadata/plate_1.png',
+    'Metadata/plate_1_small.png',
+    'Metadata/top_1.png',
+    'Metadata/pick_1.png',
+    'Metadata/plate_1.json',
+    '3D/3dmodel.model',
+    'Metadata/project_settings.config',
+    'Metadata/plate_1.gcode.md5',
+    'Metadata/plate_1.gcode',
+    'Metadata/_rels/model_settings.config.rels',
+    'Metadata/model_settings.config',
+    'Metadata/slice_info.config',
+    '_rels/.rels',
+  ];
+  const ordered = new JSZip();
+  const names = Object.keys(zip.files).filter((n) => !zip.files[n]?.dir);
+  for (const n of [...order.filter((o) => names.includes(o)), ...names.filter((n) => !order.includes(n))]) {
+    const entry = zip.files[n];
+    if (entry) ordered.file(n, await entry.async('uint8array'), { createFolders: false });
+  }
+  return ordered.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }

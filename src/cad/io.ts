@@ -74,8 +74,14 @@ export async function exportStep() {
 
 export function exportStl() {
   const s = useCadStore.getState();
-  const soup = soupOf(s.build?.bodies ?? []);
-  if (!soup.length) return;
+  const buf = stlOfBuild();
+  if (buf) saveBlob(`${safeName(s.doc.name)}.stl`, buf, 'model/stl');
+}
+
+/** Binary STL of the current build's bodies, or null when there is no solid yet. */
+export function stlOfBuild(): ArrayBuffer | null {
+  const soup = soupOf(useCadStore.getState().build?.bodies ?? []);
+  if (!soup.length) return null;
   const n = soup.length / 9;
   const buf = new ArrayBuffer(84 + n * 50);
   const dv = new DataView(buf);
@@ -92,7 +98,7 @@ export function exportStl() {
     for (let k = 0; k < 9; k++) { dv.setFloat32(o, p[k]!, true); o += 4; }
     o += 2;
   }
-  saveBlob(`${safeName(s.doc.name)}.stl`, buf, 'model/stl');
+  return buf;
 }
 
 export function exportObj() {

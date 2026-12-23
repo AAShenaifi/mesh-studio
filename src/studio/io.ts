@@ -77,10 +77,9 @@ export function parseDoc(text: string): StudioDoc {
 saveHelpers.serializeDoc = serializeDoc;
 saveHelpers.parseDoc = parseDoc;
 
-export function saveScene() {
+export async function saveScene() {
   const s = useStudio.getState();
-  saveBlob(`${safeName(s.doc.name || 'scene')}.mstudio`, serializeDoc(s.doc), 'application/json');
-  say('Scene saved');
+  if ((await saveBlob(`${safeName(s.doc.name || 'scene')}.mstudio`, serializeDoc(s.doc), 'application/json')).status === 'saved') say('Scene saved');
 }
 
 export async function openScene(file: File) {
@@ -208,8 +207,8 @@ export async function exportObj() {
     const c = new Color(m.color);
     mtl.push(`newmtl ${m.name.replace(/\s+/g, '_')}`, `Kd ${c.r.toFixed(4)} ${c.g.toFixed(4)} ${c.b.toFixed(4)}`, `Ns ${((1 - m.roughness) * 1000).toFixed(0)}`, `d ${m.opacity}`, '');
   }
-  saveBlob(`${safeName(doc.name || 'scene')}.obj`, lines.join('\n'), 'text/plain');
-  if (mtl.length) saveBlob('scene.mtl', mtl.join('\n'), 'text/plain');
+  if ((await saveBlob(`${safeName(doc.name || 'scene')}.obj`, lines.join('\n'), 'text/plain')).status !== 'saved') return;
+  if (mtl.length) await saveBlob('scene.mtl', mtl.join('\n'), 'text/plain');
 }
 
 export async function exportStl() {

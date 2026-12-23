@@ -16,12 +16,11 @@ import { APPEARANCES, APPEARANCE_GROUPS, resolveAppearance, type Appearance } fr
 import { canvasBlob, newPathTracer, RENDER_LIMIT_MIN, renderImage, type RenderJob } from './finalRender';
 import { stoppedEarlyNote, transmissiveBouncesFor } from '../../features/render/denoise';
 import { applyEnvironment, boundsOf, buildContent, ENV_PRESETS, loadedHdris, toneMappingOf } from './scene';
+import { fitCamera, view } from './view';
 import { assignAppearance, QUALITY, renderOf, setRender, tweakAppearance, useRenderUI, type CadRenderSettings, type Quality } from './store';
 
 type Panel = 'appearance' | 'scene' | 'views' | 'render' | 'gallery';
 
-/** The render view's camera and controls, for named views and the final render. */
-const view: { camera: PhysicalCamera | null; controls: OrbitControlsImpl | null } = { camera: null, controls: null };
 
 // ---------------------------------------------------------------- small controls
 function TB({ label, icon, onClick, active, disabled, title, testid }: { label: string; icon: string; onClick: () => void; active?: boolean; disabled?: boolean; title?: string; testid?: string }) {
@@ -80,19 +79,6 @@ function Swatch({ a, size = 26 }: { a: Appearance; size?: number }) {
 }
 
 // ---------------------------------------------------------------- viewport
-function fitCamera(bodies: BodyMesh[]) {
-  const cam = view.camera, ctl = view.controls;
-  if (!cam) return;
-  const { center, radius } = boundsOf(bodies);
-  const dist = (radius / Math.sin(((cam.fov * Math.PI) / 180) / 2)) * 1.05;
-  const dir = new Vector3(1, -1.35, 0.85).normalize();
-  cam.position.copy(center).addScaledVector(dir, dist);
-  cam.near = Math.max(0.05, dist / 500);
-  cam.far = dist * 200;
-  cam.updateProjectionMatrix();
-  if (ctl) { ctl.target.copy(center); ctl.update(); }
-  else cam.lookAt(center);
-}
 
 function Content() {
   const bodies = useCadStore((s) => s.build?.bodies) ?? EMPTY;

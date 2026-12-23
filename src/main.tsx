@@ -65,6 +65,8 @@ import { lastStepStats, stepFile } from './features/export/moreWriters';
   cam: () => import('./cam/api'),
   resin: () => import('./resin/api'),
   draft: () => import('./draft/api'),
+  render: () => import('./cad/render/api'),
+  printers: () => import('./printers/api'),
   scans: () => import('./features/pointcloud/api'),
   assembly: () => import('./features/assembly/mate'),
   litho: () => import('./features/lithophane/api'),
@@ -109,6 +111,8 @@ window.addEventListener('beforeunload', (e) => {
 if (!IS_WEB) window.addEventListener('pagehide', () => {
   try { navigator.sendBeacon('/app/closing'); } catch { /* ignore */ }
 });
+// Desktop app: take CAD commands from Claude (design_mcp.py → local server → this window).
+if (!IS_WEB) void import('./mcp/designBridge').then((m) => m.startDesignBridge());
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element missing from index.html');

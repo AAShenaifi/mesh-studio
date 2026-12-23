@@ -11,6 +11,7 @@ import { expandTokens, SettingStack, type DefOverrides, type Layer } from './set
 import { SETTINGS } from './settings/defs';
 import { pyStr } from './settings/pyexpr';
 import { paintVolumes } from './extras/paintVolumes';
+import { airductBlock, bambuType, detectLines, flowFeeds, zTrim } from './gcode/bambuP2S';
 
 export interface Slot {
   material: string;
@@ -22,6 +23,8 @@ export interface JobConfig {
   nozzle: number;
   preset: ProcessPreset;
   coolPlate: boolean;
+  /** Build plate name (Bambu P2S: Textured PEI gets its own Z trim). */
+  plate?: string;
   slots: Slot[];
   materials: Material[];
   /** Palette index → filament slot. */
@@ -324,7 +327,26 @@ export function buildJob(cfg: JobConfig, meshes: PlateMesh[], order?: string[]):
   if (first >= 0) extra.initial_extruder_nr = String(first);
   const firstType = materialOf(cfg, cfg.slots[Math.max(0, first)]?.material ?? '')?.type ?? '';
   extra.pla_start_fan = /^PLA/i.test(firstType) && Number(stack.get(Math.max(0, first), 'material_bed_temperature_layer_0')) > 45 ? 'M106 P3 S180 ; chamber fan: keeps PLA from jamming' : '; chamber fan stays off';
+  if (cfg.printer.p2s) {
+    // Bambu P2S start G-code values that have no Cura setting (src/slicer/gcode/bambuP2S.ts)
+    const usedSlots = [...new Set(meshes.length ? meshes.map((m) => m.slot) : [0])];
+    const usedMats = usedSlots.map((s) => materialOf(cfg, cfg.slots[s]?.material ?? cfg.slots[0]!.material));
+    const firstMat = materialOf(cfg, cfg.slots[Math.max(0, first)]?.material ?? '');
+    const nozzleSize = Number(stack.get(Math.max(0, first), 'machine_nozzle_size')) || cfg.nozzle;
+    const feeds = flowFeeds(firstMat.maxFlow);
+    const type = bambuType(firstMat.type);
+    extra.filament_type = type;
+    extra.bambu_airduct = airductBlock(usedMats.map((m) => m.type), Math.max(0, ...usedMats.map((m) => m.chamber ?? 0)));
+    extra.bambu_detect = detectLines(type, nozzleSize);
+    extra.bambu_z_trim = zTrim(cfg.plate ?? '', Number(stack.get(Math.max(0, first), 'material_bed_temperature_layer_0')));
+    extra.bambu_retract_before_wipe = type === 'TPU' || type === 'PVA' ? '; no retraction before the wipe (TPU / PVA)' : 'M83\nG1 E-3 F1800\nM400 P500';
+    extra.bambu_wipe_temp = type === 'PC' ? 'M109 S170 A' : 'M109 S140 A';
+    extra.flush_f = feeds.flush;
+    extra.flow_cali_f = feeds.cali;
+    extra.load_line_f = feeds.loadLine;
+  }
   extra.filament_load = changer && cfg.printer.initialLoad ? expandTokens(cfg.printer.initialLoad, stack, first, extra) : '';
+  extra.filament_reload = changer && cfg.printer.initialReload ? expandTokens(cfg.printer.initialReload, stack, first, extra) : '';
   const user: Layer = {
     machine_start_gcode: expandTokens(start, stack, first, extra),
     machine_end_gcode: expandTokens(end, stack, -1, extra),

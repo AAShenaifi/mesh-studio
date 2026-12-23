@@ -146,6 +146,8 @@ export interface Persisted {
   skirtWithBrim?: boolean;
   /** Global print speed percentage override (M220 S<pct>, 0–300%, default 100%, step 5%). */
   speedFactor?: number;
+  /** What the Fastest button replaced (preset and the user values of its keys), for Revert. */
+  fastestBackup?: { presetId: string; user: Layer } | null;
 }
 
 /** Something to do at the start of a layer (pause, filament change, custom G-code). */
@@ -240,6 +242,7 @@ const DEFAULTS: Persisted = {
   hideUnused: false,
   skirtWithBrim: false,
   speedFactor: 100,
+  fastestBackup: null,
 };
 
 /** Fills option groups a caller left out (older saved settings, tests that replace the whole object). */

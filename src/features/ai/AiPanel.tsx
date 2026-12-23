@@ -7,6 +7,8 @@ import { Button, Segmented } from '../../ui/primitives';
 import { ScadError, renderToObject } from '../generators/generate';
 import { errorLines } from '../scad/scad';
 import { openFiles } from '../../loaders/openFiles';
+import { useSlicerStore } from '../../slicer/store';
+import { checkPrintability, printerLine, type PrintTarget } from './printability';
 import {
   fetchSwFile, getAiConfig, getSwStatus, listModels, plannedBBox, saveAiConfig, splitCode, streamDesign, streamSolidWorks,
   type AiConfig, type ChatMessage, type ModelInfo, type Provider, type SwStatus,
@@ -69,6 +71,14 @@ const EXAMPLES = [
 const sel = 'rounded border border-line bg-surface-2 px-1 py-0.5 text-xs';
 const field = 'min-w-0 flex-1 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-xs';
 const msg = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The printer, nozzle and first filament chosen in the Slice tab: what the designer designs for. */
+function printTarget(): PrintTarget {
+  const s = useSlicerStore.getState();
+  const pr = s.printer();
+  const mat = s.allMaterials().find((m) => m.id === s.slots[0]?.material);
+  return { name: `${pr.brand} ${pr.model}`, bed: pr.bed, height: pr.height, nozzle: s.nozzle || pr.nozzle, filament: mat?.name };
+}
 
 /** AI designer: describe a part and get an editable OpenSCAD generator (Claude, Gemini or a local model), or have Claude build it in SolidWorks. */
 export function AiPanel() {
@@ -151,7 +161,7 @@ export function AiPanel() {
     }
   };
 
-  const turn = async (budget: number, name: string, signal: AbortSignal): Promise<void> => {
+  const turn = async (budget: number, name: string, signal: AbortSignal, checkPrint = true): Promise<void> => {
     let reply;
     try {
       reply = await streamDesign(
@@ -182,10 +192,22 @@ export function AiPanel() {
       const b = worldBox(obj);
       const got = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
       const bad = !!planned && planned.some((v, i) => Math.abs(got[i]! - v) > Math.max(0.6, v * 0.02));
-      say({ kind: 'bot', text: notes, pills: [...pills, 'Rendered', ...(planned ? [bad ? 'Size differs from the plan' : 'Size matches the plan'] : [])] });
-      if (bad && prefs.autoFix && budget > 0 && !signal.aborted) {
-        messages.current.push({ role: 'user', content: `[Automatic check from Mesh Studio] The rendered bounding box is ${got.map((v) => v.toFixed(2)).join(' x ')} mm but you planned ${planned!.join(' x ')} mm. Fix the model and send the complete corrected code.` });
-        await turn(budget - 1, name, signal);
+      const printer = printTarget();
+      const report = checkPrintability(obj, printer);
+      say({
+        kind: 'bot', text: notes,
+        pills: [...pills, 'Rendered', ...(planned ? [bad ? 'Size differs from the plan' : 'Size matches the plan'] : []),
+          report.issues.length ? `${report.issues.length} print issue${report.issues.length > 1 ? 's' : ''}` : `Printable on ${printer.name}`],
+      });
+      if (report.issues.length) say({ kind: 'sys', text: `Design for printing (${report.facts.join(', ')}):\n- ${report.issues.join('\n- ')}` });
+      // The size check always asks for a fix; printing problems are sent back once per request so an unavoidable overhang cannot loop.
+      const problems = [
+        ...(bad ? [`The rendered bounding box is ${got.map((v) => v.toFixed(2)).join(' x ')} mm but you planned ${planned!.join(' x ')} mm.`] : []),
+        ...(checkPrint ? report.issues : []),
+      ];
+      if (problems.length && prefs.autoFix && budget > 0 && !signal.aborted) {
+        messages.current.push({ role: 'user', content: `[Automatic check from Mesh Studio] ${problems.join('\n')}\nFix the model and send the complete corrected code.` });
+        await turn(budget - 1, name, signal, checkPrint && !report.issues.length);
       }
     } catch (err) {
       const log = err instanceof ScadError ? err.log : [String(err)];
@@ -193,7 +215,7 @@ export function AiPanel() {
       if (prefs.autoFix && budget > 0 && !signal.aborted) {
         const errs = errorLines(log);
         messages.current.push({ role: 'user', content: `[Automatic check from Mesh Studio] OpenSCAD failed to render your code. Errors:\n${(errs.length ? errs : log.slice(-12)).join('\n')}\nFix the problem and send the complete corrected code.` });
-        await turn(budget - 1, name, signal);
+        await turn(budget - 1, name, signal, checkPrint);
       }
     }
   };
@@ -233,12 +255,12 @@ export function AiPanel() {
       if (prefs.mode === 'solidworks') {
         await runSolidWorks(text, ac.signal);
       } else {
-        let full = text;
+        let full = `${text}\n\n${printerLine(printTarget())}`;
         if (target?.source.kind === 'generator' && target.source.scad) {
           full += `\n\nStart from this existing OpenSCAD model (current parameter overrides: ${JSON.stringify(target.source.scad.defines)}):\n\`\`\`openscad\n${target.source.scad.code}\n\`\`\``;
         }
         messages.current.push({ role: 'user', content: full });
-        await turn(2, text.split(/\s+/).slice(0, 5).join(' '), ac.signal);
+        await turn(3, text.split(/\s+/).slice(0, 5).join(' '), ac.signal);
       }
     } finally {
       abort.current = null;

@@ -29,9 +29,10 @@ const WORKSPACES: Array<{ id: Workspace; label: string; hint: string; icon: stri
   { icon: 'sketch', id: 'draft', label: 'Draft', hint: '2D drafting like AutoCAD: lines, arcs, dimensions, layers, DXF' },
   { icon: 'cam', id: 'cam', label: 'CAM', hint: 'CNC milling, drilling, engraving and laser / plasma / knife toolpaths' },
   { icon: 'print', id: 'printers', label: 'Printers', hint: 'Connect, auto-discover, monitor and control all your 3D printers (LAN & USB)' },
+  { icon: 'spool', id: 'filament', label: 'Filament Inventory', hint: 'Your filament spools: what is left on each and what was printed with it' },
 ];
 
-export const IOS_HIDDEN: Set<Workspace> = new Set(['studio', 'resin', 'draft', 'cam', 'printers']);
+export const IOS_HIDDEN: Set<Workspace> = new Set(['studio', 'resin', 'draft', 'cam', 'printers', 'filament']);
 /** Workspaces the website leaves out: Printers reaches printers through the desktop app's local server. */
 export const WEB_HIDDEN: Set<Workspace> = new Set(IS_WEB ? ['printers'] : []);
 /** True when the app runs in the stripped-down iOS layout (?ios=1). */
@@ -49,7 +50,7 @@ export function WorkspaceTabs() {
           key={w.id}
           type="button"
           role="tab"
-          title={`${w.hint} (Alt+${WORKSPACE_KEYS.indexOf(w.id as (typeof WORKSPACE_KEYS)[number]) + 1})`}
+          title={`${w.hint} (Alt+${(WORKSPACE_KEYS.indexOf(w.id as (typeof WORKSPACE_KEYS)[number]) + 1) % 10})`}
           aria-selected={ws === w.id}
           data-workspace={w.id}
           onClick={() => setWs(w.id)}

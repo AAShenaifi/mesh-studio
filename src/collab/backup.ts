@@ -209,8 +209,9 @@ export async function downloadWorkspace() {
   if (!blob) return;
   const { saveBlob } = await import('../features/export/writers');
   const name = `mesh-studio-workspace-${stamp()}.${WORKSPACE_EXT}`;
-  saveBlob(name, blob);
-  useAppStore.getState().setReady(`Saved ${name} (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
+  const saved = await saveBlob(name, blob);
+  if (saved.status !== 'saved') return;
+  useAppStore.getState().setReady(`Saved ${saved.name} (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
 }
 
 export async function restoreFromFile(file: Blob) {

@@ -1,6 +1,7 @@
 import type { PrinterPreset } from '../data/printers';
 import type { ParsedGcode } from './parse';
 import { expandTokens, type SettingStack } from '../settings/stack';
+import { bambuType, detectLines, endHeights, flowFeeds, levelBox } from './bambuP2S';
 
 export interface PostOptions {
   printer: PrinterPreset;
@@ -11,6 +12,8 @@ export interface PostOptions {
   filamentNames: string[];
   /** Material type per slot (PLA, PETG…): fan rules. */
   filamentTypes?: string[];
+  /** Max volumetric speed per slot (mm³/s): Bambu P2S flush and calibration feed rates. */
+  filamentMaxFlow?: number[];
   /** PNG thumbnails (base64 without the data: prefix) with their sizes. */
   thumbnails?: Array<{ w: number; h: number; png: string }>;
   changer: boolean;
@@ -68,6 +71,10 @@ export function postprocess(gcode: string, o: PostOptions): string {
   // Bambu Studio, PLA on X1 / P1: chamber fan by bed temperature, aux fan 70 % from the second layer on.
   const isPla = (t: number) => !!o.printer.x1p1 && /^PLA/i.test(o.filamentTypes?.[Math.max(0, t)] ?? '');
   const AUX_ON = 'M106 P2 S178 ; aux fan (PLA)';
+  const endZ = o.printer.p2s ? endHeights(b[5], Number(o.stack.get(-1, 'machine_height')) || 256) : null;
+  const level = o.printer.p2s
+    ? levelBox(p.seg, p.layerStart?.[0] ?? 0, p.layerStart?.[1] ?? p.layer?.length ?? 0, o.printer.bed[0], o.printer.bed[1])
+    : '';
   let loading = false;
   let started = false;
   let tool = -1;
@@ -122,10 +129,14 @@ export function postprocess(gcode: string, o: PostOptions): string {
       out.push(line);
       continue;
     }
+    // Bambu P2S end G-code: heights from the top of the print (src/slicer/gcode/bambuP2S.ts)
+    if (endZ && line.includes('{end_')) line = line.replace(/\{(end_[a-z_]+)\}/g, (m, k: string) => endZ[k] ?? m);
+    if (level && line.includes('{level_box}')) line = line.replace('{level_box}', level);
     const tm = /^T(\d+)\s*$/.exec(line);
-    // Bambu start G-code: the Tn between M620 and M621 is what makes the AMS load the filament. Keep it.
-    if (bambu && layer < 0) {
-      if (/^M620 S\d+A/.test(line)) loading = true;
+    // Bambu start / end G-code: the Tn between M620 and M621 is what makes the AMS load (or, T65535 at the
+    // end, unload) the filament. Keep it.
+    if (bambu) {
+      if (/^M620 S\d+A?\b/.test(line)) loading = true;
       else if (/^M621 S/.test(line)) loading = false;
       if (tm && loading) {
         tool = Number(tm[1]);
@@ -142,14 +153,32 @@ export function postprocess(gcode: string, o: PostOptions): string {
         continue;
       }
       if (next !== tool) {
-        const temp = String(o.stack.get(Math.min(next, o.stack.extruderCount - 1), 'material_print_temperature'));
+        const ext = (t: number) => Math.min(Math.max(0, t), o.stack.extruderCount - 1);
+        const tempOf = (t: number) => Number(o.stack.get(ext(t), 'material_print_temperature'));
+        const temp = String(tempOf(next));
         const z = Math.min(Number(o.stack.get(-1, 'machine_height')), (p.layerZ[Math.max(0, layer)] ?? 0) + 3);
-        const block = o.printer.toolChange
+        let block = o.printer.toolChange
           .replace(/\{next\}/g, String(next))
           .replace(/\{prev\}/g, String(tool))
           .replace(/\{next_temp\}/g, temp)
           .replace(/\{flush\}/g, String(o.flush(tool, next)))
           .replace(/\{z_lift\}/g, z.toFixed(2));
+        if (o.printer.p2s) {
+          // Bambu P2S change G-code: the firmware flushes (M620.10) with these feeds and temperatures
+          const typeOf = (t: number) => bambuType(o.filamentTypes?.[Math.max(0, t)] ?? '');
+          const flowOf = (t: number) => o.filamentMaxFlow?.[Math.max(0, t)] ?? 12;
+          const flushTemp = (t: number) => String(Math.min(300, tempOf(t) + 20));
+          const nozzle = Number(o.stack.get(ext(next), 'machine_nozzle_size')) || 0.4;
+          block = block
+            .replace(/\{prev_temp\}/g, String(tempOf(tool)))
+            .replace(/\{prev_flush_temp\}/g, flushTemp(tool))
+            .replace(/\{next_flush_temp\}/g, flushTemp(next))
+            .replace(/\{prev_flush_f\}/g, flowFeeds(flowOf(tool)).flush)
+            .replace(/\{next_flush_f\}/g, flowFeeds(flowOf(next)).flush)
+            .replace(/\{next_cali_f\}/g, flowFeeds(flowOf(next)).cali)
+            .replace(/\{next_type\}/g, typeOf(next))
+            .replace(/\{next_detect\}/g, detectLines(typeOf(next), nozzle));
+        }
         out.push(...expandTokens(block, o.stack, Math.min(next, o.stack.extruderCount - 1)).split('\n'));
         tool = next;
         if (layer >= 1 && isPla(tool)) out.push(AUX_ON); // the change sequence switched it off

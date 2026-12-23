@@ -13,7 +13,7 @@ export type LoadStatus = { kind: 'idle' } | { kind: 'loading'; name: string } | 
 
 export type SidebarTab = 'scene' | 'edit' | 'paint' | 'create';
 /** Top-level workspaces: mesh modeler, parametric CAD, slicer, CAM (CNC/laser toolpaths). */
-export type Workspace = 'model' | 'studio' | 'cad' | 'render' | 'slice' | 'resin' | 'cam' | 'draft' | 'printers';
+export type Workspace = 'model' | 'studio' | 'cad' | 'render' | 'slice' | 'resin' | 'cam' | 'draft' | 'printers' | 'filament';
 export type DialogName = 'settings' | 'export' | 'shortcuts' | 'tools' | null;
 
 interface AppState {

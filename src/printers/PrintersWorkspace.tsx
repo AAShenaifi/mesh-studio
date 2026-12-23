@@ -167,6 +167,8 @@ function CameraBox({ c }: { c: PrinterConnection }) {
 function NetworkPrinterCard({ c, livePoll, onEdit }: { c: PrinterConnection; livePoll: boolean; onEdit: () => void }) {
   const sliceResult = useSlicerStore((s) => s.result);
   const remove = useConnections((s) => s.remove);
+  const isPrimary = useConnections((s) => s.primaryId === c.id);
+  const setPrimary = useConnections((s) => s.setPrimary);
   const [st, setSt] = useState<PrinterStatus | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -246,10 +248,12 @@ function NetworkPrinterCard({ c, livePoll, onEdit }: { c: PrinterConnection; liv
             <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${printing ? 'bg-accent-hi' : paused ? 'bg-warn' : st ? 'bg-[#30a46c]' : 'bg-faint'}`} />
             <b className="truncate text-[14px] text-ink">{c.name}</b>
             <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[10.5px] font-bold text-muted">{KIND_LABEL[c.kind].split(' (')[0]}</span>
+            {isPrimary && <span className="rounded bg-accent/25 px-1.5 py-0.5 text-[10.5px] font-bold text-accent-hi" data-testid="printer-primary-badge">Primary</span>}
           </div>
           <div className="mt-0.5 truncate font-mono text-[11px] text-faint">{c.url}{c.viaBridge || c.kind === 'bambu' ? ' · bridged' : ''}</div>
         </div>
         <div className="flex shrink-0 gap-1">
+          <Button variant="ghost" className="!min-h-7 !px-2 text-[11.5px]" onClick={() => setPrimary(isPrimary ? null : c.id)} data-testid="printer-primary-btn" title={isPrimary ? 'Show the W50 first again' : 'Show this printer first and in the bar under the toolbar'}>{isPrimary ? 'Unset primary' : 'Make primary'}</Button>
           <Button variant="ghost" className="!min-h-7 !px-2 text-[11.5px]" disabled={busy} onClick={() => void run(() => testConnection(c))}>Test</Button>
           <Button variant="ghost" className="!min-h-7 !px-2 text-[11.5px]" onClick={onEdit}>Edit</Button>
           <Button variant="ghost" className="!min-h-7 !px-2 text-[11.5px] text-err" onClick={() => remove(c.id)}>Remove</Button>
@@ -341,6 +345,22 @@ function NetworkPrinterCard({ c, livePoll, onEdit }: { c: PrinterConnection; liv
       )}
 
       {msg && <div className={`text-[11.5px] font-semibold ${msg.ok ? 'text-[#80ed99]' : 'text-err'}`}>{msg.text}</div>}
+    </article>
+  );
+}
+
+function P2SPanelCard() {
+  // The Bambu P2S control panel: build plate clear, errors and failed prints, live camera, controls,
+  // AMS and recent prints. It is the same /p2s page the iPhone app shows, served by this app's own server.
+  return (
+    <article className="col-span-2 flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm max-xl:col-span-1" data-testid="printer-card-p2s">
+      <header className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
+        <div className="flex items-center gap-2">
+          <b className="text-[14px] text-ink">Bambu Lab P2S</b>
+          <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[10.5px] font-bold text-muted">LAN · plate, errors, camera</span>
+        </div>
+      </header>
+      <iframe title="Bambu P2S control panel" src="/p2s?app=studio" className="h-[880px] w-full border-0 bg-[#0f0b15]" />
     </article>
   );
 }
@@ -640,6 +660,7 @@ export default function PrintersWorkspace() {
   const [scanning, setScanning] = useState(false);
   const [scanInfo, setScanInfo] = useState<string | null>(null);
   const [found, setFound] = useState<DiscoveredPrinter[]>([]);
+  const primary = conn.list.find((c) => c.id === conn.primaryId) ?? null;
 
   const scan = async () => {
     setScanning(true);
@@ -715,12 +736,14 @@ export default function PrintersWorkspace() {
           {editing && <AddEditForm initial={editing} onDone={() => setEditing(null)} />}
 
           <div className="grid grid-cols-2 gap-4 max-xl:grid-cols-1">
+            <P2SPanelCard />
+            {primary && <NetworkPrinterCard key={primary.id} c={primary} livePoll={livePoll} onEdit={() => setEditing(primary)} />}
             <W50Card />
-            <RemoteCameraCard />
-            <UsbSerialCard />
-            {conn.list.map((c) => (
+            {conn.list.filter((c) => c.id !== primary?.id).map((c) => (
               <NetworkPrinterCard key={c.id} c={c} livePoll={livePoll} onEdit={() => setEditing(c)} />
             ))}
+            <UsbSerialCard />
+            <RemoteCameraCard />
           </div>
 
           {!conn.list.length && !editing && (

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type SliceDialog = 'printer' | 'import' | 'material' | 'all' | 'profiles' | 'layers' | 'send' | 'resume' | 'spools' | 'calibration' | 'scene' | 'flush' | 'export' | null;
+export type SliceDialog = 'printer' | 'import' | 'material' | 'all' | 'profiles' | 'layers' | 'send' | 'resume' | 'spools' | 'calibration' | 'scene' | 'flush' | 'export' | 'p2s-send' | null;
 
 interface DialogState {
   which: SliceDialog;

@@ -1,3 +1,5 @@
+import { IS_WEB } from '../../platform';
+import { useSaveError } from './saveError';
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Scene } from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { weld } from '../../geometry/meshOps';
@@ -170,8 +172,38 @@ export async function glb(parts: ExportPart[], palette: string[]): Promise<Array
   return result as ArrayBuffer;
 }
 
-export function saveBlob(name: string, data: Blob | ArrayBuffer | string, type = 'application/octet-stream') {
-  const blob = data instanceof Blob ? data : new Blob([data], { type });
+/** How a save ended, and the file's name: the one the user chose in the Save dialog, when there was one. */
+export interface SaveResult {
+  status: 'saved' | 'cancelled' | 'failed';
+  name: string;
+}
+
+/** Windows app: asks for folder and name with the Windows Save dialog (savedialog.py). Null: not available here. */
+async function saveWithDialog(name: string, blob: Blob): Promise<SaveResult | null> {
+  type Answer = { ok?: boolean; error?: string; cancelled?: boolean; ticket?: string; name?: string };
+  let place: Answer;
+  try {
+    const r = await fetch('/app/save-dialog', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mesh-Save': '1' }, body: JSON.stringify({ name }) });
+    if (!r.ok) return null; // the phone page, the dev server or a test server
+    place = (await r.json()) as Answer;
+  } catch {
+    return null;
+  }
+  if (place.cancelled) return { status: 'cancelled', name };
+  const chosen = place.name ?? name;
+  try {
+    if (!place.ok || !place.ticket) throw new Error(place.error ?? 'The Save dialog did not open.');
+    const r = await fetch('/app/save-file', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Mesh-Save': '1', 'X-Save-Ticket': place.ticket }, body: blob });
+    const done = (await r.json()) as Answer;
+    if (!done.ok) throw new Error(done.error ?? `HTTP ${r.status}`);
+    return { status: 'saved', name: chosen };
+  } catch (e) {
+    useSaveError.setState({ message: `Could not save ${chosen}: ${e instanceof Error ? e.message : String(e)}` });
+    return { status: 'failed', name: chosen };
+  }
+}
+
+function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -182,14 +214,25 @@ export function saveBlob(name: string, data: Blob | ArrayBuffer | string, type =
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Opens the native OS "Save As" dialog (choose folder & filename) when supported, falling back to browser download. */
+/** Saves a file. The Windows app always asks where; the website downloads it. Errors are shown to the user here. */
+export async function saveBlob(name: string, data: Blob | ArrayBuffer | string, type = 'application/octet-stream'): Promise<SaveResult> {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  useSaveError.setState({ message: null });
+  const asked = IS_WEB ? null : await saveWithDialog(name, blob);
+  if (asked) return asked;
+  download(name, blob);
+  return { status: 'saved', name };
+}
+
+/** Like saveBlob, but the website also asks where to save when the browser can. */
 export async function saveBlobAs(
   name: string,
   data: Blob | ArrayBuffer | string,
   type = 'application/octet-stream',
   accept?: { description: string; extensions: string[] },
-): Promise<'saved' | 'cancelled'> {
+): Promise<SaveResult> {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
+  if (!IS_WEB) return saveBlob(name, blob, type);
   const win = window as unknown as {
     showSaveFilePicker?: (opts?: {
       suggestedName?: string;
@@ -207,13 +250,12 @@ export async function saveBlobAs(
       const writable = await handle.createWritable();
       await writable.write(blob);
       await writable.close();
-      return 'saved';
+      return { status: 'saved', name: (handle as { name?: string }).name ?? name };
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+      if (e instanceof DOMException && e.name === 'AbortError') return { status: 'cancelled', name };
     }
   }
-  saveBlob(name, blob, type);
-  return 'saved';
+  return saveBlob(name, blob, type);
 }
 
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'model';

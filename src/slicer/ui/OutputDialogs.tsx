@@ -1,3 +1,4 @@
+import { IS_WEB } from '../../platform';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CloseIcon } from '../../ui/icons';
@@ -269,7 +270,7 @@ export function SendDialog() {
       <div className="mt-3 rounded-[8px] border border-line p-2 text-[12px] text-muted">
         <b className="text-ink">Local bridge</b> — Bambu Lab printers (LAN mode) need a small helper on this computer: it uploads over FTPS and starts the print over MQTT. It also forwards
         Moonraker / OctoPrint / PrusaLink requests when the browser cannot reach them directly. Run <code className="font-mono">python3 bambu-bridge.py</code> (Bambu also needs <code className="font-mono">pip install paho-mqtt</code>); it listens on {DEFAULT_BRIDGE}.
-        <div className="mt-1.5"><a href="/tools/bambu-bridge.py" download="bambu-bridge.py" className="font-bold text-accent-soft hover:underline" data-testid="bridge-download">Download bambu-bridge.py</a></div>
+        <div className="mt-1.5"><a href="/tools/bambu-bridge.py" download="bambu-bridge.py" onClick={(e) => { if (IS_WEB) return; e.preventDefault(); void fetch('/tools/bambu-bridge.py').then((x) => x.blob()).then((b) => saveBlob('bambu-bridge.py', b)); }} className="font-bold text-accent-soft hover:underline" data-testid="bridge-download">Download bambu-bridge.py</a></div>
       </div>
     </Shell>
   );
@@ -290,11 +291,10 @@ export function ResumeDialog() {
   const z = r.parsed.layerZ[L - 1] ?? 0;
   const below = L >= 2 ? r.parsed.layerZ[L - 2] ?? 0 : 0;
   const temps = () => ({ bed: Number(r.stack.get(0, 'material_bed_temperature')) || 60, nozzle: Number(r.stack.get(0, 'material_print_temperature')) || 210 });
-  const make = () => {
+  const make = async () => {
     try {
       const out = resumeGcode(finalGcode(r), { layer: L - 1, ...temps(), homeZ, clearance, firmware: r.printer.firmware });
-      saveBlob(`${r.fileName}_resume_L${L}.gcode`, out.text, 'text/x-gcode');
-      close();
+      if ((await saveBlob(`${r.fileName}_resume_L${L}.gcode`, out.text, 'text/x-gcode')).status === 'saved') close();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }

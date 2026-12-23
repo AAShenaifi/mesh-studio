@@ -335,8 +335,9 @@ export async function saveProjectFileWithHistory() {
   const blob = await useAppStore.getState().run('Save project with history', projectFileWithHistory);
   if (!blob) return;
   const name = `${safeName(s.objects.length === 1 ? s.objects[0]!.name : 'mesh-studio-project')}.${PROJECT_EXT}`;
-  saveBlob(name, blob);
-  useAppStore.getState().setReady(`Saved ${name} with ${useVersionStore.getState().versions.length} versions (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
+  const saved = await saveBlob(name, blob);
+  if (saved.status !== 'saved') return;
+  useAppStore.getState().setReady(`Saved ${saved.name} with ${useVersionStore.getState().versions.length} versions (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
 }
 
 /** Imports the versions carried by a project file (skips ones already here). Returns how many were added. */

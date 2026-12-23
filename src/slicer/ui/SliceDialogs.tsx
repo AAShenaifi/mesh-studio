@@ -16,6 +16,7 @@ import { SettingRow } from './SettingRow';
 import { usePreviewStack } from './usePreviewStack';
 import { LayerHeightEditor } from './LayerHeightEditor';
 import { ResumeDialog, SendDialog } from './OutputDialogs';
+import { P2SSendDialog } from './P2SSendDialog';
 import { ExportGcodeDialog } from './ExportGcodeDialog';
 
 export function Shell({ title, children, footer, wide, testid }: { title: string; children: ReactNode; footer?: ReactNode; wide?: boolean; testid?: string }) {
@@ -145,19 +146,21 @@ function PrinterEditor({ initial }: { initial: PrinterPreset }) {
   );
 }
 
-function MaterialEditor({ slot }: { slot?: number }) {
+function MaterialEditor({ slot, edit }: { slot?: number; edit?: boolean }) {
   const s = useSlicerStore();
   const close = useSliceDialogs((x) => x.close);
   const base = s.allMaterials().find((m) => m.id === s.slots[slot ?? 0]?.material) ?? MATERIALS[0]!;
-  const [m, setM] = useState<Material>({ ...base, id: `custom-mat-${Date.now().toString(36)}`, name: `${base.name} (mine)`, brand: 'My filaments', custom: true });
+  // edit = change your own filament in place; otherwise make a copy of the picked one.
+  const inPlace = !!edit && !!base.custom;
+  const [m, setM] = useState<Material>(inPlace ? { ...base } : { ...base, id: `custom-mat-${Date.now().toString(36)}`, name: `${base.name} (mine)`, brand: 'My filaments', custom: true });
   const n = (k: keyof Material) => (e: React.ChangeEvent<HTMLInputElement>) => setM({ ...m, [k]: Number(e.target.value) });
   const save = () => {
-    s.set({ customMaterials: [m, ...s.customMaterials] });
+    s.set({ customMaterials: inPlace ? s.customMaterials.map((x) => (x.id === m.id ? m : x)) : [m, ...s.customMaterials] });
     if (slot !== undefined) s.setSlot(slot, { material: m.id });
     close();
   };
   return (
-    <Shell title="Custom filament" testid="material-editor" footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" onClick={save}>Save filament</Button></>}>
+    <Shell title={inPlace ? 'Edit filament' : 'Custom filament'} testid="material-editor" footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" onClick={save}>{inPlace ? 'Save changes' : 'Save filament'}</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Name"><input className={inp} value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} /></Field>
         <Field label="Type"><input className={inp} value={m.type} onChange={(e) => setM({ ...m, type: e.target.value })} /></Field>
@@ -331,12 +334,13 @@ function Profiles() {
 export function SliceDialogs() {
   const { which, arg } = useSliceDialogs();
   if (which === 'printer') return <PrinterEditor initial={arg as PrinterPreset} />;
-  if (which === 'material') return <MaterialEditor slot={(arg as { slot?: number } | null)?.slot} />;
+  if (which === 'material') return <MaterialEditor slot={(arg as { slot?: number; edit?: boolean } | null)?.slot} edit={(arg as { edit?: boolean } | null)?.edit} />;
   if (which === 'import') return <ImportDialog />;
   if (which === 'all') return <AllSettings />;
   if (which === 'profiles') return <Profiles />;
   if (which === 'layers') return <LayerHeightEditor />;
   if (which === 'send') return <SendDialog />;
+  if (which === 'p2s-send') return <P2SSendDialog />;
   if (which === 'resume') return <ResumeDialog />;
   if (which === 'calibration') return <CalibrationDialog />;
   if (which === 'scene') return <SceneTextDialog />;

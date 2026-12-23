@@ -1,5 +1,5 @@
 import { SettingSearch, findSettings } from '../../w50/SettingSearch';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ico } from '../../ui/Ico';
 import { useSceneStore } from '../../store/useSceneStore';
 import { Button, SwitchInput } from '../../ui/primitives';
@@ -9,6 +9,9 @@ import { presetsFor } from '../data/process';
 import { SETTINGS } from '../settings/defs';
 import { presetOf, useSlicerStore } from '../store';
 import { QUICK_TABS } from './quickSettings';
+import { IS_WEB } from '../../platform';
+import { syncFromPrinter } from '../syncPrinter';
+import { FASTEST_KEYS, fastestPresetId, fastestSettings, isFastest } from '../fastest';
 import { SettingRow } from './SettingRow';
 import { useSliceDialogs } from './dialogs';
 import { usePreviewStack } from './usePreviewStack';
@@ -128,6 +131,9 @@ function PrinterSection() {
   );
 }
 
+/** Set once the P2S filaments were read this app session (reset when another printer is picked). */
+let autoSynced = false;
+
 /** Filament slots (AMS / MMU / tool heads) and which model colour prints with which filament. */
 function FilamentSection() {
   const s = useSlicerStore();
@@ -159,10 +165,48 @@ function FilamentSection() {
     s.setSlot(i, { material: id });
     if (!s.myMaterials.includes(id)) s.set({ myMaterials: [...s.myMaterials, id] });
   };
+  // Delete one of your own filaments; slots that used it fall back to the default filament.
+  const deleteMaterial = (id: string) => {
+    const name = materials.find((m) => m.id === id)?.name ?? 'this filament';
+    if (!window.confirm(`Delete "${name}"? Slots that use it switch to the default filament.`)) return;
+    const fallback = materials.find((m) => !m.custom && m.id === s.defaultMaterial)?.id ?? materials.find((m) => !m.custom)?.id ?? 'pla';
+    s.set({
+      customMaterials: s.customMaterials.filter((m) => m.id !== id),
+      myMaterials: s.myMaterials.filter((x) => x !== id),
+      slots: s.slots.map((sl) => (sl.material === id ? { ...sl, material: fallback } : sl)),
+      defaultMaterial: s.defaultMaterial === id ? fallback : s.defaultMaterial,
+    });
+  };
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const sync = async () => {
+    setSyncing(true);
+    setSyncMsg(await syncFromPrinter());
+    setSyncing(false);
+  };
+  // Like Bambu Studio: when the P2S is the printer, read its nozzle and AMS by itself (once per app start,
+  // and again each time the P2S is picked). The button stays for a manual refresh.
+  useEffect(() => {
+    if (IS_WEB || printer.id !== 'bambu-p2s' || autoSynced) return;
+    autoSynced = true;
+    void sync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printer.id]);
+  useEffect(() => {
+    if (printer.id !== 'bambu-p2s') autoSynced = false;
+  }, [printer.id]);
   const system = printer.mm ? `${printer.mm.kind}${printer.mm.maxUnits > 1 ? ` (up to ${printer.mm.maxUnits} × ${printer.mm.slots})` : ` (${printer.mm.slots} slots)`}` : printer.toolheads > 1 ? `${printer.toolheads} tool heads` : 'single filament';
   return (
     <section className="border-b border-line px-3.5 py-3" data-testid="slice-filaments">
       <H action={<span className="text-[11px] text-faint">{system}</span>} icon="spool">Filaments</H>
+      {!IS_WEB && (
+        <div className="mb-1.5 flex flex-col gap-1">
+          <Button variant="primary" className="!min-h-7 !px-2 text-xs" icon="spool" disabled={syncing} onClick={() => void sync()} data-testid="sync-printer" title="Read the Bambu P2S nozzle and AMS filaments (type and colour) into these slots">
+            {syncing ? 'Reading the P2S…' : 'Sync from printer (P2S + AMS)'}
+          </Button>
+          {syncMsg && <div role="status" className={`text-[11.5px] ${syncMsg.ok ? 'text-ok' : 'text-err'}`} data-testid="sync-printer-msg">{syncMsg.text}</div>}
+        </div>
+      )}
       {printer.mm && (
         <label className="mb-1.5 flex items-center justify-between text-[12.5px]">
           <span>{printer.mm.kind} connected</span>
@@ -183,10 +227,14 @@ function FilamentSection() {
               {s.hideUnused && <option value="__all">Show all {materials.length} filaments…</option>}
               <option value="__new">+ Custom filament…</option>
             </select>
+            <button type="button" title={materials.find((m) => m.id === slot.material)?.custom ? 'Edit this filament' : 'Edit a copy of this filament'} aria-label={`Edit filament ${i + 1}`} data-testid={`edit-filament-${i}`} onClick={() => dialogs.open('material', { slot: i, edit: true })} className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent text-[13px] text-muted hover:bg-white/10 hover:text-white">✎</button>
+            {materials.find((m) => m.id === slot.material)?.custom && (
+              <button type="button" title="Delete this filament" aria-label={`Delete filament ${i + 1}`} data-testid={`delete-filament-${i}`} onClick={() => deleteMaterial(slot.material)} className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent text-[13px] text-muted hover:bg-white/10 hover:text-red-400">🗑</button>
+            )}
           </div>
         ))}
       </div>
-      <div className="mt-1.5 flex gap-1">
+      <div className="mt-1.5 flex flex-wrap gap-1">
         {slots.length < maxSlots && (
           <Button variant="ghost" className="!min-h-7 !px-2 text-xs" onClick={() => s.set({ slots: [...s.slots.slice(0, slots.length), { material: s.defaultMaterial || (s.slots[slots.length - 1]?.material ?? 'pla'), color: '#888888' }] })}>
             Add filament
@@ -302,12 +350,40 @@ function ProcessSection() {
     }
     s.set({ user: next, stale: true });
   };
+  const fastMats = s.slots.map((sl) => s.allMaterials().find((m) => m.id === sl.material)).filter((m): m is NonNullable<typeof m> => !!m);
+  const fastWant = fastestSettings(printer, nozzle, fastMats);
+  const fastOn = !!s.fastestBackup && s.presetId === fastestPresetId(nozzle) && isFastest(s.user, fastWant);
+  const toggleFastest = () => {
+    if (fastOn && s.fastestBackup) {
+      const b = s.fastestBackup;
+      const next = { ...s.user };
+      for (const k of FASTEST_KEYS) delete next[k];
+      for (const k of FASTEST_KEYS) if (k in b.user) next[k] = b.user[k]!;
+      s.set({ user: next, presetId: b.presetId, fastestBackup: null, stale: true });
+      return;
+    }
+    const old: typeof s.user = {};
+    for (const k of FASTEST_KEYS) if (k in s.user) old[k] = s.user[k]!;
+    s.set({ user: { ...s.user, ...fastWant }, presetId: fastestPresetId(nozzle), fastestBackup: { presetId: s.presetId, user: old }, stale: true });
+  };
+  const fastTip = `Fastest print: ${presetsFor(nozzle).find((p) => p.id === fastestPresetId(nozzle))!.layer} mm layers, 2 walls, 3 top / 3 bottom, 10% grid infill, no skirt or brim, no Z-hop, no ironing; speeds up to ${fastWant.speed_print} mm/s (capped by filament flow), accel ${fastWant.acceleration_print} / outer wall ${fastWant.acceleration_wall_0}. Supports are not changed.`;
   return (
     <section className="px-3.5 py-3" data-testid="slice-process">
       <H action={changed ? <button type="button" className="text-[11.5px] font-bold text-accent-soft hover:underline" onClick={() => s.set({ user: {} })}>Reset {changed} change{changed === 1 ? '' : 's'}</button> : undefined} icon="sliders">Process</H>
       <select aria-label="Process preset" value={presetOf(nozzle, s.presetId).id} onChange={(e) => s.set({ presetId: e.target.value })} className={sel}>
         {presets.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select>
+      <button
+        type="button"
+        data-testid="process-fastest"
+        aria-pressed={fastOn}
+        title={fastOn ? 'Go back to the settings you had before Fastest' : fastTip}
+        onClick={toggleFastest}
+        className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-[12px] font-bold ${fastOn ? 'border-accent bg-accent text-white' : 'border-accent/50 bg-accent/10 text-ink hover:bg-accent/20'}`}
+      >
+        <Ico name="speed" size={15} />
+        {fastOn ? 'Fastest on · Revert' : 'Fastest'}
+      </button>
       <div className="relative mt-2">
         <input
           type="text"

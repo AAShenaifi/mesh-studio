@@ -79,6 +79,6 @@ export async function buildExport(req: ExportRequest): Promise<{ name: string; b
 
 export async function runExport(req: ExportRequest) {
   const out = await buildExport(req);
-  saveBlob(out.name, out.blob);
-  return out;
+  const saved = await saveBlob(out.name, out.blob);
+  return { ...out, name: saved.name, status: saved.status };
 }

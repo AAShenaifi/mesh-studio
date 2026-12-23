@@ -26,7 +26,7 @@ export * as sequential from './extras/sequential';
 export { plateSequence, sequenceObjects, heightRanges } from './slice';
 export { interlockBoxes } from './extras/interlockGrid';
 export { fetchStatus, cameraOf, layerOffsets, layerAt } from './printers/monitor';
-export { deductSpools } from './exportGcode';
+export { deductSpools, finalGcode } from './exportGcode';
 import { kernel } from '../geometry/kernel';
 /** Beam interlocking of two soups in the geometry worker (test hook). */
 export const interlockMeshes = (a: Float32Array, b: Float32Array, o: Record<string, number>) => kernel<{ a: Float32Array; b: Float32Array; flipped: number; zone: number; boxes: number; volumeA?: number; volumeB?: number }>('interlockBeams', { a: a.slice(), b: b.slice(), ...o });

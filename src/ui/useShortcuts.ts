@@ -41,14 +41,14 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'Tools', keys: 'M', description: 'Measure: click two points' },
   { group: 'View', keys: '?', description: 'This shortcuts panel (Model tab)' },
   { group: 'View', keys: '/', description: 'Find a tool (type, then Enter opens it)' },
-  { group: 'Workspaces', keys: 'Alt+1 … Alt+9', description: IS_WEB ? 'Switch between Model, Studio, CAD, Slice, Resin, Draft, CAM and Render tabs (Alt+8 is the desktop app\'s Printers tab)' : 'Switch between Model, Studio, CAD, Slice, Resin, Draft, CAM, Printers and Render tabs' },
+  { group: 'Workspaces', keys: 'Alt+1 … Alt+9, Alt+0', description: IS_WEB ? 'Switch between Model, Studio, CAD, Slice, Resin, Draft, CAM, Render and Filament Inventory tabs (Alt+8 is the desktop app\'s Printers tab)' : 'Switch between Model, Studio, CAD, Slice, Resin, Draft, CAM, Printers, Render and Filament Inventory tabs' },
 ];
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
-/** Alt+number for each workspace. Render came later, so it takes Alt+9 and the others keep their keys. */
-export const WORKSPACE_KEYS = ['model', 'studio', 'cad', 'slice', 'resin', 'draft', 'cam', 'printers', 'render'] as const;
+/** Alt+number for each workspace. Render came later, so it takes Alt+9 and the others keep their keys; Filament Inventory has Alt+0. */
+export const WORKSPACE_KEYS = ['model', 'studio', 'cad', 'slice', 'resin', 'draft', 'cam', 'printers', 'render', 'filament'] as const;
 
 export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
   useEffect(() => {
@@ -57,10 +57,10 @@ export function useShortcuts(extra?: (e: KeyboardEvent) => boolean) {
       const app = useAppStore.getState();
       const scene = useSceneStore.getState();
       if (app.dialog && e.key !== 'Escape') return;
-      // Global workspace tab shortcuts (Alt+1..Alt+9) work from every tab.
+      // Global workspace tab shortcuts (Alt+1..Alt+9, Alt+0) work from every tab.
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         const wsOrder = WORKSPACE_KEYS;
-        const idx = Number(e.key) - 1;
+        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
         if (idx >= 0 && idx < wsOrder.length) {
           const target = wsOrder[idx]!;
           // In the stripped-down iOS layout these tabs are hidden, so their shortcuts must not open them either.

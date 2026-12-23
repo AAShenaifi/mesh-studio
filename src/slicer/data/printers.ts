@@ -62,8 +62,12 @@ export interface PrinterPreset {
   toolChange?: string;
   /** Bambu X1 / P1 series: aux fan (P2) and chamber fan (P3) follow Bambu Studio's PLA settings. */
   x1p1?: boolean;
+  /** Bambu P2S: start / end / change G-code use the values of src/slicer/gcode/bambuP2S.ts. */
+  p2s?: boolean;
   /** Start-of-print load of the first filament from the changer ({initial_extruder_nr}); inserted at {filament_load}. */
   initialLoad?: string;
+  /** Second switch to the first filament later in the start G-code (Bambu P2S, after levelling); inserted at {filament_reload}. */
+  initialReload?: string;
   /** Build plate types the printer ships with (Bambu style). */
   plates?: string[];
   notes?: string;
@@ -286,6 +290,345 @@ G1 X65 Y245 F12000 ; park
 M400
 M84
 `;
+// P2S: ported from Bambu Studio's "Bambu Lab P2S 0.4 nozzle template" machine_start (2026/10/20), machine_end
+// (2026/07/29) and change_filament (2026/05/15) G-code, resources/profiles/BBL/machine (master, 2026-10-31).
+// Unlike the X1 / P1 the P2S firmware does the chute, cutter and wiper moves itself (G150.x, G130, M620.10/.11),
+// so the sequence keeps Bambu's commands and only fills in values Mesh Studio knows (src/slicer/gcode/bambuP2S.ts).
+// Checked against a P2S .gcode.3mf from Bambu Studio 2.9.2 (same commands, in the same order).
+// Left out: the obstacle scan under the bed for prints of 145 mm and taller, and "hold chamber temperature".
+// Bed levelling probes the first-layer area plus 1.8 mm, as Bambu does: {level_box} is filled in by postprocess
+// once that area is known (the whole plate when it is not).
+const BAMBU_P2S_START = `; -- start (Mesh Studio, Bambu Lab P2S) --
+M140 S${B0} ; heat the bed first
+M993 A0 B0 C0 ; nozzle camera detection off
+M400
+M17 ; start sound
+M400 S1
+M1006 S1
+M1006 A53 B9 L50 C53 D9 M50 E53 F9 N50
+M1006 A56 B9 L50 C56 D9 M50 E56 F9 N50
+M1006 A61 B9 L50 C61 D9 M50 E61 F9 N50
+M1006 A53 B9 L50 C53 D9 M50 E53 F9 N50
+M1006 A56 B9 L50 C56 D9 M50 E56 F9 N50
+M1006 A61 B18 L50 C61 D18 M50 E61 F18 N50
+M1006 W
+M620 M ; enable AMS remapping
+G389
+G91
+G380 S2 Z22 F1200 ; move off the Z end stop
+G380 S2 Z-12 F1200
+G90
+M204 S10000
+M630 S0 P1
+G90
+M17 D ; default motor current
+M960 S5 P1 ; logo lamp on
+G90
+M220 S100
+M1002 set_gcode_claim_speed_level: 5
+M221 S100
+M73.2 R1.0
+G29.1 Z0 ; clear the Z trim
+M983.1 M1
+M982.2 S1 ; motor noise reduction on
+M983.4 S0
+M9714 A0
+{bambu_airduct}
+M1002 gcode_claim_action : 2
+M1002 set_filament_type:{filament_type}
+M104 S140 A
+G29.2 S0
+M1002 gcode_claim_action : 13
+G28 X T300 ; home X / Y
+G150.1 F8000 ; wipe the nozzle mouth
+G150.3 ; to the waste chute
+M972 S24 P0
+M972 S26 P0 C0
+M972 S42 P0 T5000
+G150.1 F8000
+G90
+G1 X128 Y128 F30000
+G28 Z P0 T400 ; home Z
+M400
+M1002 gcode_claim_action : 11
+M104 S{material_print_temperature_layer_0 - 80} A
+M972 S19 P0 T5000 ; build plate detection
+M400
+M211 X0 Y0 Z0 ; soft end stops off (chute and wiper are outside the plate)
+M975 S1 ; input shaping on
+G29.2 S0
+G150.3
+{filament_load}
+M104 S${T0}
+M400
+M106 P1 S0
+M400
+G29.2 S1
+M975 S1
+M1002 judge_flag extrude_cali_flag
+M622 J0
+M983.3 F{flow_cali_f} A0.4 ; dynamic extrusion compensation
+M623
+M622 J1
+M1002 set_filament_type:{filament_type}
+M1002 gcode_claim_action : 8
+M109 S{material_print_temperature}
+G90
+M83
+M983.3 F{flow_cali_f} A0.4
+M400
+M106 P1 S255
+M400 S5
+M106 P1 S0
+G150.3
+M623
+M622 J2
+M1002 set_filament_type:{filament_type}
+M1002 gcode_claim_action : 8
+M109 S{material_print_temperature}
+G90
+M83
+M983.3 F{flow_cali_f} A0.4
+M400
+M106 P1 S255
+M400 S5
+M106 P1 S0
+G150.3
+M623
+{bambu_retract_before_wipe}
+G150.2
+G150.1 F8000
+G150.2
+G150.1 F8000
+G91
+G1 Y-16 F12000 ; away from the waste chute
+G90
+M400
+M104 S{material_print_temperature_layer_0 - 80} A
+M1002 gcode_claim_action : 14
+G150 T${T0} ; wipe the nozzle
+M400
+{bambu_wipe_temp}
+G91
+G1 Z5 F1200
+G90
+M400
+G150.1
+M1002 gcode_claim_action : 3 ; mechanical mode sweep (vibration test)
+G90
+G1 X128 Y128 F20000
+G1 Z5 F1200
+M400 P200
+M970.3 Q1 A5 K0 O1
+M974 S2 P0
+M975 S1
+M970.3 Q1 A5 K0 L0 T15 O3 F1 U2
+M970.3 Q0 A7 K0 O1
+M970.2 Q0 K1 W74 Z0.01
+M974 S2 P0
+M975 S1
+M400
+M1002 gcode_claim_action : 54
+M190 S${B0}
+M109 S140 A
+M106 S0
+M1002 judge_flag g29_before_print_flag
+M622 J1
+M1002 gcode_claim_action : 1
+G29 A1 {level_box} ; bed levelling (first-layer area)
+M400
+M623
+M622 J2
+M1002 gcode_claim_action : 1
+G29 A2 {level_box}
+M400
+M623
+M622 J0
+G28
+M623
+G29.2 S1
+G28
+M985.1 U0 E2
+M985.1 U1 E2
+M104 S${T0} A
+G150.3 ; wait at the waste chute
+M190 S${B0}
+M960 S1 P0 ; lasers off
+M960 S2 P0
+M106 S0
+M1002 gcode_claim_action : 255
+M400
+M975 S1
+M211 X0 Y0 Z0
+G91
+G1 Z6 F1200
+G90
+{filament_reload}
+{bambu_z_trim}
+M1002 gcode_claim_action : 51
+G29.2 S1 ; Z compensation on
+G90
+M83
+M400 P50
+M500 D1
+M400 S3
+M109 S${T0}
+G0 X100 Y0 F24000
+M400
+G130 O0 X100 Y-0.2 Z0.6 F{load_line_f} L40 E12 D4 ; nozzle load line
+G90
+M83
+G1 Z1
+M400
+M1002 gcode_claim_action : 0
+G29.99
+{bambu_detect}
+M620.6 I{initial_extruder_nr} W1 ; AMS air printing detection
+M1010 Q0 B0.023 S0.01
+M1010 Q1 B0.005 S0.01
+M1010.1 S1
+M82
+G92 E0
+`;
+// The AMS load of the first filament (P2S start G-code "prepare print temperature and material").
+const BAMBU_P2S_LOAD = `M620.10 A0 F{flush_f} H{machine_nozzle_size} T{min(300, material_print_temperature_layer_0 + 20)} P${T0} S1
+M620.10 A1 F{flush_f} H{machine_nozzle_size} T{min(300, material_print_temperature_layer_0 + 20)} P${T0} S1
+M620.11 P0 L0 I{initial_extruder_nr} E0
+M620.11 K0 I{initial_extruder_nr} R0
+M620 S{initial_extruder_nr}A ; load the first filament (AMS)
+M1002 gcode_claim_action : 4
+M1002 set_filament_type:UNKNOWN
+M400
+T{initial_extruder_nr}
+M400
+M628 S0
+M629
+M400
+M1002 set_filament_type:{filament_type}
+M621 S{initial_extruder_nr}A`;
+const BAMBU_P2S_RELOAD = `M1002 set_filament_type:{filament_type}
+M620 S{initial_extruder_nr}A ; switch to the first filament again
+M400
+T{initial_extruder_nr}
+M400
+M628 S0
+M629
+M400
+M621 S{initial_extruder_nr}A`;
+const BAMBU_P2S_END = `; -- end (Bambu Lab P2S) --
+M1003 S0
+M400
+G92 E0
+M211 Z1
+G90
+G1 Z{end_lift_small} F900 ; lower the bed a little
+M1002 judge_flag timelapse_record_flag
+M622 J1
+G150.3
+M400
+M991 S0 P-1 ; end the smooth timelapse at a safe position
+M400 S5
+M623
+G90
+G1 Z{end_lift} F900
+M140 S0 ; bed off
+M106 S0
+M106 P2 S0
+M106 P3 S0
+M106 P10 S0
+M620 S65535 ; pull the filament back into the AMS
+T65535
+G150.1 F8000
+M621 S65535
+G150.3
+M104 S0 ; hotend off
+M400
+M17 S
+M17 Z0.4 ; low Z current in case something is under the bed
+G1 Z{end_park} F600
+G1 Z{end_park_settle}
+M400 P100
+M17 R
+M220 S100
+M201.2 K1.0
+M73.2 R1.0
+M1015.3 S0 ; clog detection off
+M1015.4 S0 K0 ; air printing detection off
+M622.1 S0 ; air filtration after the print, when set on the printer
+M1002 judge_flag print_finish_air_filt_flag
+M622 J1
+M1002 gcode_claim_action : 66
+M145 P1
+M106 P2 S255
+M400 S180
+M106 P2 S0
+M623
+M622 J2
+M1002 gcode_claim_action : 66
+M145 P0
+M106 P3 S255
+M400 S180
+M106 P3 S0
+M623
+M17 ; finish sound
+M400 S1
+M1006 S1
+M1006 A53 B10 L50 C53 D10 M50 E53 F10 N50
+M1006 A57 B10 L50 C57 D10 M50 E57 F10 N50
+M1006 A0 B15 L0 C0 D15 M0 E0 F15 N0
+M1006 A53 B10 L50 C53 D10 M50 E53 F10 N50
+M1006 A57 B10 L50 C57 D10 M50 E57 F10 N50
+M1006 A0 B15 L0 C0 D15 M0 E0 F15 N0
+M1006 A48 B10 L50 C48 D10 M50 E48 F10 N50
+M1006 A0 B15 L0 C0 D15 M0 E0 F15 N0
+M1006 A60 B10 L50 C60 D10 M50 E60 F10 N50
+M1006 W
+M400
+M18
+`;
+const BAMBU_P2S_CHANGE = `; -- filament change to slot {next} (Bambu Lab P2S) --
+M620 S{next}A
+M204 S9000
+G1 Z{z_lift} F1200
+M400
+M106 P1 S0
+M620.10 A0 F{prev_flush_f} L{flush} H{machine_nozzle_size} T{prev_flush_temp} P{prev_temp} S1
+M620.10 A1 F{next_flush_f} L{flush} H{machine_nozzle_size} T{next_flush_temp} P{next_temp} S1
+M620.11 P0 L0 I{prev} E0
+M620.11 K0 I{prev} R0
+T{next}
+M1002 set_filament_type:{next_type}
+M400
+M83
+M620.10 R2
+M628 S0
+M629
+M400
+M983.3 F{next_cali_f} A0.4 R2
+M400
+G1 Y247 F30000
+G1 Y217 F18000
+G1 Z{z_lift} F3000
+M204 S10000
+M621 S{next}A
+M622.1 S0
+M1002 judge_flag powerloss_resume_flag
+M622 J1
+M983.3 F{next_cali_f} A0.4 R2
+M400
+G1 Y247 F30000
+G1 Y217 F18000
+G1 Z{z_lift} F3000
+M204 S10000
+M1002 set_flag powerloss_resume_flag=0
+M623
+{next_detect}
+M620.6 I{next} W1
+G1 Y256 F18000
+`;
+// The P2S does not take the Cool Plate or the 3D Effect Plate (Bambu Studio: not_support_bed_type).
+const BAMBU_P2S_PLATES = ['Textured PEI Plate', 'Smooth PEI / High Temp Plate', 'Cool Plate SuperTack', 'Engineering Plate'];
+
 // AMS / AMS lite filament change, modelled on the community Bambu "change_filament_gcode":
 // cut and retract at the chute, load the next slot, flush into the chute, wipe, resume.
 const BAMBU_CHANGE = `; -- filament change to slot {next} (experimental) --
@@ -410,17 +753,18 @@ const CANVAS: MultiMaterial = { kind: 'CANVAS', slots: 4, maxUnits: 1, shareNozz
 
 const BAMBU_PLATES = ['Textured PEI Plate', 'Smooth PEI / High Temp Plate', 'Cool Plate SuperTack', 'Cool Plate', 'Engineering Plate'];
 const BAMBU_A1_PLATES = ['Textured PEI Plate', 'Smooth PEI Plate', 'Cool Plate SuperTack'];
-const bambu = (x: Omit<P, 'brand' | 'firmware' | 'kinematics'> & { kinematics?: Kinematics; mini?: boolean; a1?: boolean; x1p1?: boolean }): PrinterPreset =>
+const bambu = (x: Omit<P, 'brand' | 'firmware' | 'kinematics'> & { kinematics?: Kinematics; mini?: boolean; a1?: boolean; x1p1?: boolean; p2s?: boolean }): PrinterPreset =>
   p({
     brand: 'Bambu Lab',
     firmware: 'bambu',
     kinematics: x.kinematics ?? 'corexy',
-    start: x.x1p1 ? BAMBU_X1P1_START : BAMBU_START(!!x.mini, !!x.a1),
-    end: BAMBU_END,
-    toolChange: BAMBU_CHANGE,
-    // A1, P2S and H2 have other cutter and chute positions: no T here until their sequence is checked against real Bambu Studio files.
-    initialLoad: x.x1p1 ? BAMBU_X1P1_LOAD : 'M620 M ; enable AMS manual mapping\nM620 S{initial_extruder_nr}A ; load the first filament (AMS)\nM621 S{initial_extruder_nr}A',
-    plates: x.a1 ? BAMBU_A1_PLATES : BAMBU_PLATES,
+    start: x.p2s ? BAMBU_P2S_START : x.x1p1 ? BAMBU_X1P1_START : BAMBU_START(!!x.mini, !!x.a1),
+    end: x.p2s ? BAMBU_P2S_END : BAMBU_END,
+    toolChange: x.p2s ? BAMBU_P2S_CHANGE : BAMBU_CHANGE,
+    // A1 and H2 have other cutter and chute positions: no T here until their sequence is checked against real Bambu Studio files.
+    initialLoad: x.p2s ? BAMBU_P2S_LOAD : x.x1p1 ? BAMBU_X1P1_LOAD : 'M620 M ; enable AMS manual mapping\nM620 S{initial_extruder_nr}A ; load the first filament (AMS)\nM621 S{initial_extruder_nr}A',
+    ...(x.p2s ? { initialReload: BAMBU_P2S_RELOAD } : {}),
+    plates: x.p2s ? BAMBU_P2S_PLATES : x.a1 ? BAMBU_A1_PLATES : BAMBU_PLATES,
     speed: 500,
     travel: 500,
     accel: 10000,
@@ -436,7 +780,7 @@ export const PRINTERS: PrinterPreset[] = [
   bambu({ x1p1: true, id: 'bambu-x1e', model: 'X1E', bed: [256, 256], height: 256, enclosure: 'heated', chamberMax: 60, mm: AMS, accel: 20000 }),
   bambu({ x1p1: true, id: 'bambu-p1s', model: 'P1S', bed: [256, 256], height: 256, enclosure: 'enclosed', mm: AMS }),
   bambu({ x1p1: true, id: 'bambu-p1p', model: 'P1P', bed: [256, 256], height: 256, enclosure: 'open', mm: AMS }),
-  bambu({ id: 'bambu-p2s', model: 'P2S', bed: [256, 256], height: 256, enclosure: 'enclosed', mm: AMS2, accel: 20000 }),
+  bambu({ p2s: true, id: 'bambu-p2s', model: 'P2S', bed: [256, 256], height: 256, enclosure: 'enclosed', mm: AMS2, accel: 20000 }),
   bambu({ id: 'bambu-a1', model: 'A1', bed: [256, 256], height: 256, kinematics: 'bedslinger', enclosure: 'open', mm: AMS_LITE, a1: true, accel: 10000 }),
   bambu({ id: 'bambu-a1mini', model: 'A1 mini', bed: [180, 180], height: 180, kinematics: 'bedslinger', enclosure: 'open', mm: AMS_LITE, mini: true, a1: true, accel: 10000 }),
   bambu({ id: 'bambu-h2d', model: 'H2D (dual nozzle)', bed: [325, 320], height: 325, enclosure: 'heated', chamberMax: 65, toolheads: 2, mm: AMS2, accel: 20000, notes: 'Both nozzles: 300 × 320 mm usable.' }),

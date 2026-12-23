@@ -1,10 +1,9 @@
 import { Ico } from '../../ui/Ico';
-import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CloseIcon } from '../../ui/icons';
 import { Button, SwitchInput } from '../../ui/primitives';
 import { useSlicerStore } from '../store';
-import { newSpool, useSpools, type Spool } from '../spools';
+import { newSpool, stockLevel, useSpools, type Spool } from '../spools';
 import { backupNotes } from '../gcode/backup';
 import { useSliceDialogs } from './dialogs';
 
@@ -22,12 +21,15 @@ function SpoolRow({ sp }: { sp: Spool }) {
       <select className={inp} aria-label={`${sp.name} material`} value={sp.material} onChange={(e) => up({ material: e.target.value })}>
         {materials.map((m) => <option key={m.id} value={m.id}>{m.brand !== 'Generic' ? `${m.brand} ` : ''}{m.name}</option>)}
       </select>
-      <label className="flex flex-col text-[10.5px] text-faint">left g<input className={inp} type="number" aria-label={`${sp.name} grams left`} value={+sp.remaining.toFixed(1)} onChange={(e) => up({ remaining: Math.max(0, +e.target.value) })} /></label>
+      <label className="flex flex-col text-[10.5px] text-faint">left g<input className={inp} type="number" aria-label={`${sp.name} grams left`} value={+sp.remaining.toFixed(1)} onChange={(e) => up({ remaining: Math.max(0, +e.target.value), over: 0 })} /></label>
       <label className="flex flex-col text-[10.5px] text-faint">full g<input className={inp} type="number" aria-label={`${sp.name} full weight`} value={sp.total} onChange={(e) => up({ total: Math.max(1, +e.target.value) })} /></label>
       <label className="flex flex-col text-[10.5px] text-faint">cost/kg<input className={inp} type="number" aria-label={`${sp.name} cost per kg`} value={sp.costPerKg} onChange={(e) => up({ costPerKg: Math.max(0, +e.target.value) })} /></label>
       <span className="flex items-center gap-1">
         <span className="inline-block h-2 w-10 overflow-hidden rounded-full bg-surface-3" title={`${Math.round(pct * 100)} % left`}><span className="block h-full bg-accent-hi" style={{ width: `${pct * 100}%` }} /></span>
-        <button type="button" className="text-[11.5px] text-muted hover:text-err" onClick={() => st.remove(sp.id)}>Remove</button>
+        <button type="button" className="text-[11.5px] text-muted hover:text-err" onClick={() => {
+          const n = st.log.filter((e) => e.spool === sp.id).length;
+          if (!n || window.confirm(`Delete "${sp.name}"? Its log of ${n} print${n === 1 ? '' : 's'} is deleted too.`)) st.remove(sp.id);
+        }}>Remove</button>
       </span>
     </div>
   );
@@ -37,12 +39,11 @@ function SpoolRow({ sp }: { sp: Spool }) {
 function Inventory() {
   const st = useSpools();
   const materials = useSlicerStore().allMaterials();
-  const [low, setLow] = useState(200);
   const rows = new Map<string, { n: number; left: number; total: number; value: number; empty: number }>();
   for (const sp of st.spools) {
     const r = rows.get(sp.material) ?? { n: 0, left: 0, total: 0, value: 0, empty: 0 };
     r.n++; r.left += sp.remaining; r.total += sp.total; r.value += (sp.remaining / 1000) * sp.costPerKg;
-    if (sp.remaining < low) r.empty++;
+    if (stockLevel(sp, st.lowAt) !== 'ok') r.empty++;
     rows.set(sp.material, r);
   }
   if (!rows.size) return null;
@@ -52,7 +53,7 @@ function Inventory() {
       <div className="mb-1 flex items-center justify-between">
         <b>Inventory</b>
         <label className="flex items-center gap-1 text-[11.5px] text-muted">low stock under
-          <input type="number" aria-label="Low stock threshold" value={low} min={0} onChange={(e) => setLow(Math.max(0, +e.target.value))} className={`${inp} !w-14`} /> g
+          <input type="number" aria-label="Low stock threshold" value={st.lowAt} min={0} onChange={(e) => st.set({ lowAt: Math.max(0, +e.target.value) })} className={`${inp} !w-14`} /> g
         </label>
       </div>
       <table className="w-full font-mono text-[11.5px]">
@@ -84,7 +85,7 @@ export function SpoolDialog() {
   const maxSlots = Math.max(printer.toolheads, printer.mm && sl.changer ? printer.mm.slots * printer.mm.maxUnits : 1);
   const slots = sl.slots.slice(0, maxSlots);
   const multi = (sl.changer && !!printer.mm) || printer.toolheads > 1;
-  const name = (id: string) => st.spools.find((x) => x.id === id)?.name ?? '?';
+  const name = (id: string) => st.spools.find((x) => x.id === id)?.name ?? 'no spool';
   return (
     <Dialog.Root open onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>

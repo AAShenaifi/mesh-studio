@@ -97,7 +97,8 @@ function TopBar() {
         <>
           <Button className="!min-h-8" data-testid="export-gcode" onClick={() => useSliceDialogs.getState().open('export', 'gcode')}>Export G-code…</Button>
           {bambu && <Button icon="export" className="!min-h-8" onClick={() => useSliceDialogs.getState().open('export', '3mf')} title="Bambu-style sliced 3MF (experimental)">Export .gcode.3mf…</Button>}
-          {!IS_WEB && r.printer.id !== 'bcn3d-w50' && <Button icon="print" className="!min-h-8" data-testid="send-printer" onClick={() => useSliceDialogs.getState().open('send')}>Send to printer…</Button>}
+          {!IS_WEB && r.printer.id === 'bambu-p2s' && <Button variant="primary" icon="print" className="!min-h-8" data-testid="p2s-print" onClick={() => useSliceDialogs.getState().open('p2s-send')}>Print plate</Button>}
+          {!IS_WEB && r.printer.id !== 'bcn3d-w50' && r.printer.id !== 'bambu-p2s' && <Button icon="print" className="!min-h-8" data-testid="send-printer" onClick={() => useSliceDialogs.getState().open('send')}>Send to printer…</Button>}
         </>
       )}
     </div>

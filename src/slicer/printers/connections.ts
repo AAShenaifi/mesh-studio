@@ -51,11 +51,24 @@ interface ConnState {
   save: (c: PrinterConnection) => void;
   remove: (id: string) => void;
   setStatus: (id: string, ok: boolean, text: string) => void;
+  /** The saved printer shown first and in the bar under the toolbar (null: the W50 stays primary). */
+  primaryId: string | null;
+  setPrimary: (id: string | null) => void;
+}
+
+const PRIMARY_KEY = 'mesh-studio:primary-printer';
+function loadPrimary(): string | null {
+  try { return localStorage.getItem(PRIMARY_KEY) || null; } catch { return null; }
 }
 
 export const useConnections = create<ConnState>()((set, get) => ({
   list: load(),
   status: {},
+  primaryId: loadPrimary(),
+  setPrimary: (id) => {
+    set({ primaryId: id });
+    try { if (id) localStorage.setItem(PRIMARY_KEY, id); else localStorage.removeItem(PRIMARY_KEY); } catch { /* storage blocked */ }
+  },
   save: (c) => {
     const list = [c, ...get().list.filter((x) => x.id !== c.id)];
     set({ list });
@@ -64,6 +77,7 @@ export const useConnections = create<ConnState>()((set, get) => ({
   remove: (id) => {
     const list = get().list.filter((x) => x.id !== id);
     set({ list });
+    if (get().primaryId === id) get().setPrimary(null);
     try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage blocked */ }
   },
   setStatus: (id, ok, text) => set({ status: { ...get().status, [id]: { ok, text } } }),
